@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>票据室 · 交付档案</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="wrap row">
+        <h1>
+          <svg
+            width="34"
+            height="34"
+            viewBox="0 0 36 36"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              fill="#ffdf95"
+              d="M7 3l4 3 4-3 3 3 4-3 4 3 3-3v30l-4-3-4 3-3-3-4 3-4-3-3 3Z"
+            />
+            <path
+              stroke="#153f37"
+              stroke-width="2"
+              d="M12 12h12m-12 5h12m-12 6h7"
+            /></svg
+          >票据室 <span>DELIVERY LOG</span>
+        </h1>
+        <a href="/notes" style="color:#ffdf95;margin-left:auto;margin-right:24px;text-decoration:none">便签 ↗</a><span id="live" role="status">正在同步</span>
+      </div>
+    </header>
+    <main class="wrap">
+      <section class="tools row">
+        <nav id="tabs">
+          <button data-key="" class="on">全部</button
+          ><button data-key="active">未交付</button
+          ><button data-key="delivered">已交付</button
+          ><button data-key="cancelled">已废弃</button>
+        </nav>
+        <div class="row filters">
+          <label
+            ><svg
+              width="17"
+              height="17"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+            >
+              <circle cx="8" cy="8" r="6" />
+              <path d="m13 13 5 5" /></svg
+            ><input
+              id="search"
+              type="search"
+              aria-label="搜索工单"
+              placeholder="搜索标题、Agent、单号"
+          /></label>
+          <select id="agent" aria-label="Agent">
+            <option value="">全部 Agent</option>
+          </select>
+          <select id="day" aria-label="归档日期">
+            <option value="">全部日期</option>
+          </select>
+          <button id="reset">重置</button>
+        </div>
+      </section>
+      <div id="list"><div class="empty">正在整理票据…</div></div>
+      <div id="pages"></div>
+    </main>
+    <dialog id="reader" aria-label="完整小票">
+      <div class="row controls">
+        <button id="back">← 上一张</button><button id="link">复制链接</button
+        ><button id="next">下一张 →</button
+        ><button id="close" aria-label="关闭">×</button>
+      </div>
+      <div id="scroll"><div id="paper"></div></div>
+    </dialog>
+    <script src="/app.js"></script>
+  </body>
+</html>

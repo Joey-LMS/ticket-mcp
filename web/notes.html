@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>票据室 · 便签</title>
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/notes.css" />
+    <link rel="icon" href="/notes-icon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <header>
+      <div class="wrap row">
+        <h1>
+          <img src="/notes-icon.svg" alt="" width="36" height="36" />便签室
+          <span>QUICK NOTES</span>
+        </h1>
+
+        <a href="/" class="home">← 票据室</a><button id="new">＋ 新便签</button>
+      </div>
+    </header>
+    <main class="wrap">
+      <p class="motto">
+        知识库前的缓冲站 <span>先记下未成形的想法，再由 AI 整理成知识。</span>
+      </p>
+      <section class="tools row">
+        <nav>
+          <button id="recent">全部便签</button><button id="old">已归档</button>
+        </nav>
+        <div class="row filters">
+          <label
+            ><svg
+              width="17"
+              height="17"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+            >
+              <circle cx="8" cy="8" r="6" />
+              <path d="m13 13 5 5" /></svg
+            ><input
+              id="search"
+              type="search"
+              aria-label="搜索便签"
+              placeholder="搜索作者、标题或正文"
+          /></label>
+          <button id="reset">重置</button>
+        </div>
+      </section>
+      <div id="list"></div>
+      <div id="pages"><button id="more" hidden>加载更多</button></div>
+    </main>
+    <dialog id="viewer" aria-label="便签详情">
+      <div class="controls row">
+        <button id="prev">← 上一张</button
+        ><button id="nextNote">下一张 →</button
+        ><button id="close" aria-label="关闭">×</button>
+      </div>
+      <div id="scroll">
+        <div class="ticket wide">
+          <div id="tools">
+            <span id="date"></span
+            ><button id="bundle" title="导出 Markdown 和引用图片">
+              导出 ZIP</button
+            ><button id="raw">下载 MD</button><button id="edit">编辑</button
+            ><button id="archive">归档</button>
+          </div>
+          <div id="notice" hidden></div>
+          <article id="reader">
+            <h1><span id="title"></span></h1>
+            <div id="body"></div>
+          </article>
+          <form hidden>
+            <input
+              required
+              maxlength="120"
+              id="name"
+              placeholder="给这个想法起个名字"
+            />
+            <div class="bar">
+              <button type="button" id="uml">＋ PlantUML</button
+              ><button type="button" id="attach">＋ 图片</button
+              ><input
+                hidden
+                id="image"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+              /><span></span><button type="button" id="cancel">取消</button
+              ><button class="save">保存</button>
+            </div>
+            <textarea placeholder="用 Markdown 记下想法…" id="md"></textarea>
+          </form>
+        </div>
+      </div>
+    </dialog>
+    <dialog id="zoom"><button>关闭</button><img alt="图片预览" /></dialog>
+    <script src="/notes.js"></script>
+  </body>
+</html>
