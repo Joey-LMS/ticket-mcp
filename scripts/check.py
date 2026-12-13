@@ -49,15 +49,16 @@ def main():
             "export",
         )
     }
-    if not (tickets | notes) <= names:
+    todos = {"todo_" + k for k in ("create", "list", "get", "update", "delete", "restore")}
+    if not (tickets | notes | todos) <= names:
         raise SystemExit("工具不全，请检查服务版本")
-    for name in ("ticket_list", "note_list"):
+    for name in ("ticket_list", "note_list", "todo_list"):
         result = request("tools/call", name=name, arguments={})
         if result.get("isError") or "rows" not in json.loads(
             result["content"][0]["text"]
         ):
             raise SystemExit(name + " 查询失败")
-    print("OK · ticket · 15 tools · ticket_list + note_list")
+    print("OK · ticket · 21 tools · ticket_list + note_list + todo_list")
 
 
 if __name__ == "__main__":

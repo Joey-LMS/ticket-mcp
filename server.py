@@ -1,4 +1,5 @@
 import json
+import sqlite3
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -8,7 +9,8 @@ from urllib.parse import parse_qs, urlsplit
 import pymysql
 
 import notes
-from protocol import rpc
+import todos
+from protocol import invoke, rpc
 from tickets import (
     check,
     cursor,
@@ -56,6 +58,8 @@ class Handler(BaseHTTPRequestHandler):
                 self, u.path, {k: v[0] for k, v in parse_qs(u.query).items()}
             )
         static = {
+            "/todos": ("index.html", "text/html"),
+            "/todos.js": ("todos.js", "text/javascript"),
             "/notes-icon.svg": ("notes-icon.svg", "image/svg+xml"),
             "/notes": ("notes.html", "text/html"),
             "/notes.css": ("notes.css", "text/css"),
@@ -69,6 +73,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply((BASE / path).read_bytes(), kind=mime)
         args = {k: v[0] for k, v in parse_qs(u.query).items()}
         try:
+            if u.path == "/api/todos/archive":
+                return self.reply(todos.invoke("archive", {"trash": args.get("status") == "trash"}))
+            if u.path == "/api/todos/detail":
+                return self.reply(invoke("todo_get", {"id": int(args["id"])}))
+            if u.path == "/api/todos/tickets":
+                args["offset"] = int(args.get("offset", 0))
+                return self.reply(invoke("todo_list", args))
             with cursor() as c:
                 if u.path == "/api/tickets":
                     args["offset"] = int(args.get("offset", 0))
@@ -84,20 +95,39 @@ class Handler(BaseHTTPRequestHandler):
                     data["agents"] = [r["agent"] for r in c.fetchall()]
                 else:
                     return self.reply({}, 404)
-        except pymysql.MySQLError:
+        except (sqlite3.Error, pymysql.MySQLError):
             return self.reply({}, 503)
         except (ValueError, KeyError, TypeError):
             return self.reply({}, 400)
         self.reply(data)
 
     def do_POST(self):
-        if self.path == "/notes-api":
+        if self.path in ("/notes-api", "/todos-api"):
             if (
                 self.headers.get("Host") not in ("127.0.0.1:8787", "localhost:8787")
                 or self.headers.get("Origin") != "http://" + self.headers["Host"]
             ):
                 return self.reply({}, 403)
-            return notes.post_http(self)
+            if self.path == "/notes-api":
+                return notes.post_http(self)
+            try:
+                size = int(self.headers.get("Content-Length", 0))
+                check(0 < size <= 131072 and self.headers.get_content_type() == "application/json", "请求格式无效")
+                args = json.loads(self.rfile.read(size))
+                check(type(args) is dict, "参数无效")
+                action = args.pop("action", None)
+                if action is not None:
+                    check(action in ("delete", "restore"), "操作无效")
+                    result = invoke("todo_" + action, args)
+                elif "id" in args:
+                    result = invoke("todo_update", args)
+                else:
+                    result = invoke("todo_create", {**args, "agent": "我"})
+                return self.reply(result)
+            except (ValueError, TypeError, KeyError) as exc:
+                return self.reply({"error": str(exc)}, 400)
+            except sqlite3.Error:
+                return self.reply({"error": "待办存储暂不可用"}, 503)
         if self.path != "/mcp" or not self.allowed():
             return self.reply({}, 403)
         try:
@@ -146,5 +176,7 @@ class Server(ThreadingHTTPServer):
 
 
 if __name__ == "__main__":
+    todos.initialize()
+    threading.Thread(target=todos.janitor, daemon=True).start()
     threading.Thread(target=notes.janitor, daemon=True).start()
     Server(("127.0.0.1", 8787), Handler).serve_forever()

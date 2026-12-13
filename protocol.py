@@ -1,6 +1,9 @@
+import sqlite3
+
 import pymysql
 
 import notes
+import todos
 from tickets import (
     STATES,
     change,
@@ -31,6 +34,8 @@ def tool(name, desc, props, required=None):
         annotations=dict(
             readOnlyHint=name
             in (
+                "todo_get",
+                "todo_list",
                 "ticket_get",
                 "ticket_list",
                 "note_get",
@@ -39,7 +44,7 @@ def tool(name, desc, props, required=None):
                 "note_export",
             ),
             destructiveHint=name
-            in ("ticket_cancel", "ticket_update", "note_archive", "note_update"),
+            in ("todo_delete", "todo_update", "ticket_cancel", "ticket_update", "note_archive", "note_update"),
             openWorldHint=False,
         ),
     )
@@ -90,13 +95,14 @@ tools = [
     tool("ticket_add", "追加新确认的事项。", {**write, "title": S}),
     tool(
         "ticket_finish",
-        "所有未废弃事项完成后提交真实结果与验证边界，按上海交付日归档并锁定。",
+        "所有未废弃事项完成后提交真实结果与验证边界，按 UTC+08:00 的交付日归档并锁定。",
         {**write, "summary": S},
     ),
 ]
 
 
 tools.extend(notes.specs(tool))
+tools.extend(todos.specs(tool))
 
 
 def invoke(name, a):
@@ -107,6 +113,8 @@ def invoke(name, a):
         and set(spec["required"]) <= a.keys() <= spec["properties"].keys(),
         "工具名或参数不正确",
     )
+    if name.startswith("todo_"):
+        return todos.invoke(name, a)
     if name.startswith("note_"):
         return notes.invoke(name, a)
     with cursor() as c:
@@ -146,6 +154,7 @@ def rpc(msg):
             AttributeError,
             OSError,
             KeyError,
+            sqlite3.Error,
             pymysql.MySQLError,
         ) as exc:
             error = (

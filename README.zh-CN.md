@@ -2,7 +2,7 @@
 
 [English](README.md) · **简体中文**
 
-一个本机运行的 Python 工单服务。Agent 通过 MCP 登记计划、更新进度、归档交付。浏览器按上海日期并排显示窄幅小票，可以搜索并查看进度记录。前端无需构建。
+一个本机运行的 Python 工单服务。Agent 通过 MCP 登记计划、更新进度、归档交付。浏览器按 UTC+08:00 的日期（每日 16:00 UTC 切换）并排显示窄幅小票，可以搜索并查看进度记录。前端无需构建。
 
 [便签室](#便签室)是知识库前的缓冲站。先记下未成形的想法，再由 AI 整理成知识。归档前可将 Markdown 和图片一起导出。
 
@@ -25,7 +25,7 @@
 
 把项目交给本机编程助手，发送下面这段话。默认只配置当前客户端。
 
-> 请按本仓库 README 识别操作系统和当前客户端，安装或升级 Ticket MCP 及配套的 ticket-report Skill。复用确认可用的目标服务，保留无关配置。数据库口令由我在终端输入。先验证 Skill 文件，再确认客户端已加载 ticket-report。检查全部 15 个 MCP 工具并只读调用 ticket_list，不展示工单内容。分别报告 MCP 连接、Skill 安装和 Skill 加载结果，注明待重启或人工处理的步骤。
+> 请按本仓库 README 识别操作系统和当前客户端，安装或升级 Ticket MCP 及配套的 ticket-report Skill。复用确认可用的目标服务，保留无关配置。数据库口令由我在终端输入。先验证 Skill 文件，再确认客户端已加载 ticket-report。检查全部 21 个 MCP 工具并只读调用 ticket_list，不展示工单内容。分别报告 MCP 连接、Skill 安装和 Skill 加载结果，注明待重启或人工处理的步骤。
 
 ## Windows 原生安装
 
@@ -68,7 +68,7 @@ Windows 连接信息以明文保存在 `%LOCALAPPDATA%\ticket-mcp\connection.jso
 python3 scripts/check.py
 ```
 
-- 输出 `OK · ticket · 15 tools · ticket_list + note_list` 时，确认是目标实例，执行 `sh scripts/deps.sh` 准备注册工具，然后直接去第 3 步。
+- 输出 `OK · ticket · 21 tools · ticket_list + note_list + todo_list` 时，确认是目标实例，执行 `sh scripts/deps.sh` 准备注册工具，然后直接去第 3 步。
 - 连接被拒绝时进入第 2 步。其他错误先检查端口、服务及数据库。不要停止未知进程或替换已有配置。
 - 仅有 uv 时可以用 `uv run --no-project --python 3.12 scripts/check.py`。
 
@@ -145,7 +145,7 @@ DeepSeek-Harness 需按下文手动配置工作流，并核对当前 Agent 生�
 
 ### 4 · 验收
 
-重载目标客户端或新开会话，确认能发现 ticket_create、ticket_add、ticket_update、ticket_finish、ticket_cancel、ticket_list 和 ticket_get 及下方八个便签工具。让客户端调用一次 ticket_list，空列表也算成功。若工具带前缀，使用客户端实际显示的名称。仅看到配置条目时应报告“已注册，连接待验证”。
+重载目标客户端或新开会话，确认能发现 ticket_create、ticket_add、ticket_update、ticket_finish、ticket_cancel、ticket_list 和 ticket_get 及下方六个待办工具和八个便签工具。让客户端调用一次 ticket_list，空列表也算成功。若工具带前缀，使用客户端实际显示的名称。仅看到配置条目时应报告“已注册，连接待验证”。
 
 打开 [票据室](http://127.0.0.1:8787/) 查看看板。服务仅供可信本机使用，无远程鉴权，请勿对外转发。
 
@@ -155,6 +155,15 @@ DeepSeek-Harness 需按下文手动配置工作流，并核对当前 Agent 生�
 - 单项废弃调用 `ticket_update`，除身份和版本外传入从 1 开始的 `task`、`state="cancelled"` 和写明原因的 `note`。废弃项可查，不计入完成率。其余事项完成后可以交付。最后一个有效事项如需废弃，请改用整单废弃。
 
 废弃不可撤销，不能修改已交付工单，也不会终止后台进程。
+
+## 个人待办
+
+打开[待办看板](http://127.0.0.1:8787/todos)，点「新建待办」填写标题，按需添加最多 60 个分项。点击分项即可完成或重新打开。打开完整小票可以编辑或删除整张待办。回收站保留 7 天，恢复时保留勾选进度。到期后服务会永久清除待办及更新记录。
+
+- 用 `todo_create` 创建，用 `todo_list` 搜索或筛选，用 `todo_get` 读取详情与版本。
+- 用 `todo_update` 修改标题、清单或勾选状态。用 `todo_delete` 删除整张待办，用 `todo_list(status="trash")` 查看回收站，用 `todo_restore` 恢复。写入已有待办时传入 id 和最新 version。
+
+个人待办按 UTC+08:00 的创建日分组。网页和 MCP 共用用户数据目录下的 SQLite 数据库，启动时自动建表。
 
 ## 便签室
 
@@ -174,7 +183,7 @@ DeepSeek-Harness 需按下文手动配置工作流，并核对当前 Agent 生�
 | 功能 | 文件 |
 | --- | --- |
 | 环境、建表、连接 | scripts/deps.sh、init.py、schema.sql、connection.py |
-| 业务与协议 | tickets.py 管理票据，protocol.py 分发 MCP 请求 |
+| 业务与协议 | tickets.py 管理票据，todos.py 管理个人待办，protocol.py 分发 MCP 请求 |
 | HTTP 与界面 | server.py、web/ |
 | 客户端 | register.py 选择 clients/ 下的适配器 |
 | 验收 | scripts/check.py 只读检查，test_tickets.py 测试事务 |

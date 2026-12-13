@@ -114,6 +114,7 @@ nav {
 }
 nav button,
 #reset,
+#createTodo,
 label,
 select {
   height: 35px;
@@ -131,7 +132,8 @@ nav button.on:hover {
   color: white;
   text-decoration: none;
 }
-#reset {
+#reset,
+#createTodo {
   padding: 0 3px;
   color: #515d53;
 }
@@ -599,4 +601,71 @@ body:has(dialog[open]) {
 .mark.cancelled + span {
   color: #665e6c;
   text-decoration: line-through;
+}
+
+.sections { display:flex; gap:20px; margin:0 12px 0 auto; white-space:nowrap }
+.sections a { color:#ffdf95; text-decoration:none }
+.sections a:hover { text-decoration:underline }
+.primary, button.primary:hover:not(:disabled) {
+  background:var(--green); color:white; padding:8px 15px; border-radius:8px;
+  white-space:nowrap; text-decoration:none;
+}
+.tick { width:100%; text-align:left; overflow-wrap:anywhere }
+.tick[aria-checked=true] span { color:var(--fade); text-decoration:line-through }
+.tick .mark { border-radius:4px }
+#editor { background:#fffbf2; padding:22px; border-radius:12px; overflow:auto }
+#todoForm, #entries { display:grid; gap:12px; min-width:0; grid-template-columns:minmax(0,1fr) }
+#todoForm label { font-weight:600; background:none; padding:0; border:none; height:auto }
+#todoForm input:not([type=checkbox]) {
+  width:100%; background:white; border:1px solid #cdc9bc; border-radius:6px; padding:9px;
+}
+#todoForm input[type=checkbox] { accent-color:var(--green); width:16px; height:16px; flex:none }
+#todoForm #dismiss, .entry button { font-size:22px }
+#append { color:var(--green) }
+#formError { color:#a53323 }
+#formError:empty { display:none }
+
+.todos .tools { display:grid; grid-template-columns:1fr auto auto; gap:18px }
+.todos .filters { grid-column:2; grid-row:1 }
+#createTodo { grid-column:3; grid-row:1; white-space:nowrap }
+#save:hover { background:#0b5442 }
+.todos .shelf { align-items:start }
+.todos .compact .intro, .todos .compact .items { height:auto }
+.todos .compact .intro { padding:18px 0 14px; display:block }
+.todos .compact .items { padding:10px 0 5px }
+.todos .metrics, .todos .ticket.single .intro, .single .total { display:none }
+.todos .single .items { margin:15px 0 10px; padding:14px 0; border-block:1px dashed var(--rule) }
+.todos .single .tick { font-size:17px; font-weight:650; gap:11px }
+.todos .single .tick span { white-space:normal; overflow-wrap:anywhere }
+.todos .single .mark { width:17px; height:17px; line-height:17px; margin-top:5px }
+.todos .compact .more { padding:7px 0 12px }
+.todos .compact .barcode { height:15px; margin-top:8px }
+.todo-actions { padding:12px 0; color:var(--green); font-weight:600 }
+.todo-actions button { padding:6px 0 }
+.todo-actions [data-action=delete], .expiry, .tag.trash { color:#a34232 }
+.expiry { font-size:12px; margin-top:12px }
+.todos .tick:disabled { opacity:.72 }
+#editor { padding:24px; width:min(92vw,440px); border-radius:14px; box-shadow:0 16px 65px #0c1d1830 }
+#todoForm { gap:14px }
+#todoForm #todoTitle { height:46px; padding:10px 12px; font-size:16px }
+#todoForm input[type=text] { height:38px }
+#entries:empty { display:none }
+#append { justify-self:start; font-weight:550; padding:3px 0 }
+#todoForm .row:last-child { border-top:1px dashed var(--rule); padding-top:16px; justify-content:flex-end }
+#todoForm #save { min-width:82px }
+@media (max-width:1080px) {
+  .todos .tools { grid-template-columns:1fr auto; gap:12px }
+  .todos .filters { grid-column:1/-1; grid-row:2; justify-content:flex-start }
+  .todos .filters label { flex:1 }
+  #createTodo { grid-column:2 }
+}
+@media (max-width:640px) {
+  .sections { gap:12px; margin-right:0 }
+  #live { font-size:0 }
+  #live:before { margin:0 }
+  h1 span { display:none }
+  .todos .tools { gap:10px 5px }
+  .todos nav { gap:1px }
+  .todos nav button { padding:0 5px; white-space:nowrap; font-size:12px }
+  .filters { width:100% }
 }

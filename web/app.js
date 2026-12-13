@@ -1,13 +1,16 @@
 const $ = (id) => document.getElementById(id);
 const esc = (v) =>
   String(v ?? "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
+const isTodo = location.pathname === "/todos";
+const linkKey = isTodo ? "todo" : "ticket";
 const names = {
   cancelled: "已废弃",
-  delivered: "已交付",
+  delivered: isTodo ? "已完成" : "已交付",
   doing: "进行中",
   done: "已完成",
   blocked: "受阻",
   todo: "待办",
+  trash: "回收站",
 };
 const signs = { cancelled: "–", done: "✓", todo: "", doing: "●", blocked: "!" };
 const serial = (id) => String(id).padStart(4, "0");
@@ -21,7 +24,7 @@ let offset = 0,
   lastHtml = "",
   lastDetail = "";
 async function api(name, params = {}) {
-  const res = await fetch("/api/" + name + "?" + new URLSearchParams(params));
+  const res = await fetch((isTodo ? "/api/todos/" : "/api/") + name + "?" + new URLSearchParams(params));
   if (!res.ok) throw Error(res.status);
   return res.json();
 }
@@ -41,7 +44,12 @@ function options(id, values, placeholder) {
   }
 }
 function receipt(r, full = false) {
-  const tasks = full ? r.items : r.preview;
+  const tasks = isTodo ? r.items.map((item, index) => ({...item, task: index + 1}))
+    : full ? r.items : r.preview;
+  if (isTodo && !full) {
+    tasks.sort((a, b) => Number(a.state === "done") - Number(b.state === "done"));
+    tasks.splice(4);
+  }
   const legacy = r.legacy || {};
   const headline =
     r.cancel_reason ||
@@ -61,6 +69,11 @@ function receipt(r, full = false) {
     i = 0;
   let body = tasks
     .map((t) => {
+      if (isTodo) {
+        return `<button class="task tick" ${r.deleted ? "disabled" : ""} role="checkbox" aria-checked="${t.state === "done"}"
+          data-id="${r.id}" data-version="${r.version}" data-task="${t.task}">
+          <b class="mark ${t.state}" aria-hidden="true">${signs[t.state]}</b><span>${esc(t.title)}</span></button>`;
+      }
       let section = "";
       if (full && t.group && group !== t.group) {
         group = t.group;
@@ -116,12 +129,21 @@ function receipt(r, full = false) {
         .join("") +
       "</details>"
     : "";
-  return `<article class="ticket ${full ? "full" : "compact"}">
- <div class="row number"><span>${r.archive_day.replaceAll("-", ".")}</span><span class="tag ${r.state}">${names[r.state]}</span><span>No. ${serial(r.id)}</span></div>
+  const single = isTodo && r.total === 1 && r.title === r.items[0].title;
+  const state = r.deleted ? "trash" : r.state;
+  const controls = isTodo && full ? `<div class="row todo-actions">
+    ${r.deleted ? "" : '<button id="editTodo">编辑待办</button>'}
+    <button data-action="${r.deleted ? "restore" : "delete"}" data-id="${r.id}" data-version="${r.version}"
+      data-title="${esc(r.title)}">${r.deleted ? "恢复待办" : "删除整张待办"}</button>
+    </div>` : "";
+  return `<article class="ticket ${full ? "full" : "compact"} ${single ? "single" : ""}">
+ <div class="row number"><span>${r.archive_day.replaceAll("-", ".")}</span><span class="tag ${state}">${names[state]}</span><span>No. ${serial(r.id)}</span></div>
+ ${r.deleted ? `<p class="expiry">${esc(r.expires_at)} 前可恢复</p>` : ""}
  <div class="intro"><h2><span>${esc(r.title)}</span></h2>${headline ? '<p class="headline">' + esc(headline) + "</p>" : ""}</div>
  <div class="metrics">${metrics.map(([label, n]) => "<div><b>" + esc(n) + "</b>" + esc(label) + "</div>").join("")}</div>
  <div class="items">${body}</div>
  ${full ? "" : '<button class="more" data-open="' + r.id + '" aria-label="展开 ' + esc(r.title) + '">' + (more ? "还有 " + more + " 项 · " : "") + "查看完整小票 ↗</button>"}
+ ${controls}
  <div class="total row"><div><b>完成进度</b><small>已完成 ${r.done} / ${r.total} 项${r.cancelled_count ? " · 废弃 " + r.cancelled_count : ""}</small></div><strong>${r.state === "cancelled" || !r.total ? "—" : Math.round((r.done * 100) / r.total) + "%"}</strong></div>
  <div class="barcode" aria-hidden="true"></div><div class="code">${r.archive_day.replaceAll("-", "") + serial(r.id)}</div>
  <div class="agent">${esc(r.agent)}${full && legacy.serial ? " · 原票 No. " + esc(legacy.serial) : ""}${full && legacy.motto ? "<br>" + esc(legacy.motto) : ""}</div>${timeline}</article>`;
@@ -135,7 +157,7 @@ async function openTicket(id, refresh = false) {
   const token = ++detailSeq;
   active = id;
   if (!refresh) {
-    history.replaceState(null, "", "?ticket=" + id);
+    history.replaceState(null, "", "?" + linkKey + "=" + id);
     $("link").textContent = "复制链接";
     $("paper").innerHTML = '<div class="empty">读取中…</div>';
     lastDetail = "";
@@ -168,7 +190,7 @@ function move(step) {
 $("reader").onclose = () => {
   active = 0;
   detailSeq++;
-  history.replaceState(null, "", "/");
+  history.replaceState(null, "", location.pathname);
 };
 $("reader").onclick = (e) => {
   if (e.target === $("reader")) $("reader").close();
@@ -203,12 +225,12 @@ async function load() {
   }))
     if (v) params[k] = v;
   try {
-    const [a, b] = await Promise.all([api("archive"), api("tickets", params)]);
+    const [a, b] = await Promise.all([api("archive", isTodo ? { status: statusKey } : {}), api("tickets", params)]);
     if (token !== version) return;
     options(
       "agent",
       a.agents.map((v) => [v, v]),
-      "全部 Agent",
+      isTodo ? "全部创建人" : "全部 Agent",
     );
     options(
       "day",
@@ -249,7 +271,7 @@ async function load() {
             .map((r) => '<div class="sheet">' + receipt(r) + "</div>")
             .join("") +
           "</section>",
-      ).join("") || '<div class="empty">没有符合条件的小票</div>';
+      ).join("") || (isTodo ? '<div class="empty">暂无符合条件的待办</div>' : '<div class="empty">没有符合条件的小票</div>');
     if (html !== lastHtml) {
       const pos = new Map();
       for (const shelf of document.querySelectorAll(".shelf")) {
@@ -260,7 +282,7 @@ async function load() {
         if (current)
           pos.set(
             shelf.dataset.day,
-            current.querySelector("button").dataset.open,
+            current.querySelector("[data-open]").dataset.open,
           );
       }
       const focus = document.activeElement.dataset.open;
@@ -318,6 +340,9 @@ function filter() {
 }
 $("tabs").onclick = (e) => {
   if (e.target.tagName === "BUTTON") {
+    if (isTodo && (statusKey === "trash") !== (e.target.dataset.key === "trash")) {
+      $("agent").value = $("day").value = $("search").value = "";
+    }
     statusKey = e.target.dataset.key;
     for (let b of $("tabs").children) b.classList.toggle("on", b === e.target);
     filter();
@@ -339,7 +364,20 @@ $("pages").onclick = (e) => {
     window.scrollTo(0, 0);
   }
 };
-const linked = Number(new URLSearchParams(location.search).get("ticket"));
+if (isTodo) {
+  document.body.classList.add("todos");
+  document.title = "票据室 · 待办";
+  $("switch").href = "/";
+  $("switch").textContent = "Agent 工单";
+  document.querySelector("h1 span").textContent = "TO-DO";
+  $("tabs").innerHTML = '<button class="on" data-key="">全部</button><button data-key="active">未完成</button><button data-key="done">已完成</button><button data-key="trash">回收站</button>';
+  $("createTodo").hidden = false;
+  $("search").placeholder = "搜索待办、分项、创建人";
+  $("search").setAttribute("aria-label", "搜索待办");
+  $("day").setAttribute("aria-label", "创建日期");
+  $("agent").setAttribute("aria-label", "创建人");
+}
+const linked = Number(new URLSearchParams(location.search).get(linkKey));
 load().then(() => {
   if (linked) openTicket(linked);
 });

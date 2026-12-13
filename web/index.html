@@ -28,7 +28,7 @@
             /></svg
           >票据室 <span>DELIVERY LOG</span>
         </h1>
-        <a href="/notes" style="color:#ffdf95;margin-left:auto;margin-right:24px;text-decoration:none">便签 ↗</a><span id="live" role="status">正在同步</span>
+        <div class="sections"><a id="switch" href="/todos">待办</a><a href="/notes">便签 ↗</a></div><span id="live" role="status">正在同步</span>
       </div>
     </header>
     <main class="wrap">
@@ -39,6 +39,7 @@
           ><button data-key="delivered">已交付</button
           ><button data-key="cancelled">已废弃</button>
         </nav>
+        <button id="createTodo" hidden>新建待办</button>
         <div class="row filters">
           <label
             ><svg
@@ -77,6 +78,17 @@
       </div>
       <div id="scroll"><div id="paper"></div></div>
     </dialog>
+    <dialog id="editor" aria-labelledby="editTitle">
+      <form id="todoForm">
+        <div class="row"><h2 id="editTitle">新建待办</h2><button type="button" id="dismiss" aria-label="关闭">×</button></div>
+        <input id="todoTitle" maxlength="120" required autofocus aria-label="标题" placeholder="要做什么？">
+        <div id="entries"></div>
+        <button type="button" id="append">＋ 添加分项</button>
+        <p role="alert" id="formError"></p>
+        <div class="row"><button type="button" id="discard">取消</button><button class="primary" id="save">保存</button></div>
+      </form>
+    </dialog>
     <script src="/app.js"></script>
+    <script src="/todos.js"></script>
   </body>
 </html>

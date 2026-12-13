@@ -2,7 +2,7 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-Track work across AI coding agents on one local dashboard. Agents use seven ticket tools to create tickets, add tasks, report progress and mark work as delivered. Search receipts by title, agent or ticket number and browse them by date in the Asia/Shanghai time zone.
+Track work across AI coding agents on one local dashboard. Agents use seven ticket tools to create tickets, add tasks, report progress and mark work as delivered. Search receipts by title, agent or ticket number and browse them by date in UTC+08:00 (the date changes at 16:00 UTC).
 
 [Quick Notes](#quick-notes) gives unfinished ideas a place to wait until you ask AI to turn them into knowledge. Export Markdown and images together before archiving.
 
@@ -25,7 +25,7 @@ The dashboard is in Chinese. Both screenshots use fictional data. A fresh databa
 
 Open this repository in your local coding assistant and paste the following request.
 
-> Install or upgrade Ticket MCP and its companion ticket-report Skill for my current client. Follow this README for my OS. Reuse the intended healthy service and preserve unrelated settings. Let me enter database credentials in my terminal. Verify the installed Skill file, then confirm the client has loaded ticket-report. Check all 15 MCP tools and call ticket_list without showing ticket contents. Report MCP connectivity, Skill installation and Skill loading separately. Flag any manual steps or checks that still require a restart.
+> Install or upgrade Ticket MCP and its companion ticket-report Skill for my current client. Follow this README for my OS. Reuse the intended healthy service and preserve unrelated settings. Let me enter database credentials in my terminal. Verify the installed Skill file, then confirm the client has loaded ticket-report. Check all 21 MCP tools and call ticket_list without showing ticket contents. Report MCP connectivity, Skill installation and Skill loading separately. Flag any manual steps or checks that still require a restart.
 
 ## Before you start
 
@@ -83,7 +83,7 @@ Use uv or Python 3.12 with venv.
 python3 scripts/check.py
 ```
 
-With uv alone, run `uv run --no-project --python 3.12 scripts/check.py`. If the result is `OK · ticket · 15 tools · ticket_list + note_list`, confirm this is the intended instance, run `sh scripts/deps.sh` and skip to step 3. If the connection is refused, continue to step 2.
+With uv alone, run `uv run --no-project --python 3.12 scripts/check.py`. If the result is `OK · ticket · 21 tools · ticket_list + note_list + todo_list`, confirm this is the intended instance, run `sh scripts/deps.sh` and skip to step 3. If the connection is refused, continue to step 2.
 
 ### 2. Start a new instance
 
@@ -160,7 +160,7 @@ Use [SKILL.md](SKILL.md) to configure the agent's ticket workflow. The installer
 
 ## Verify the installation
 
-Reload the client or open a new session. Confirm that it discovers `ticket_create`, `ticket_add`, `ticket_update`, `ticket_finish`, `ticket_cancel`, `ticket_list` and `ticket_get` plus the eight note tools below. Use the names shown by your client, including any prefix. Call `ticket_list` once. An empty list is a valid result. If you can only see the configuration entry, report the connection as unverified.
+Reload the client or open a new session. Confirm that it discovers `ticket_create`, `ticket_add`, `ticket_update`, `ticket_finish`, `ticket_cancel`, `ticket_list` and `ticket_get` plus the six to-do tools and eight note tools below. Use the names shown by your client, including any prefix. Call `ticket_list` once. An empty list is a valid result. If you can only see the configuration entry, report the connection as unverified.
 
 Open the [local dashboard](http://127.0.0.1:8787/) to view receipts.
 
@@ -170,6 +170,15 @@ Open the [local dashboard](http://127.0.0.1:8787/) to view receipts.
 - For one task, call `ticket_update` with the same identity and version, the one-based `task`, `state="cancelled"` and the reason in `note`. Cancelled tasks remain visible but do not count toward progress. Complete the remaining tasks before delivery. To cancel the last remaining task, cancel the whole ticket.
 
 Cancellation is permanent. It cannot change delivered tickets or terminate background processes.
+
+## Personal to-dos
+
+Open [To-dos](http://127.0.0.1:8787/todos) and select **新建待办**. Enter a title and optionally add up to 60 items. Check an item to complete it or uncheck it to reopen it. Open the full receipt to edit or delete the list. Trash keeps lists for seven days. Restoring preserves progress. After expiry the service permanently removes the list and its history.
+
+- Create a list with `todo_create`, search with `todo_list` and read its details and version with `todo_get`.
+- Use `todo_update` to change the title, items or completion state. Use `todo_delete` to move a list to trash, `todo_list(status="trash")` to find it and `todo_restore` to recover it. Supply the ID and latest version when changing an existing list.
+
+The dashboard and MCP share a SQLite database created automatically in the user data directory. Lists are grouped by creation date in UTC+08:00.
 
 ## Quick Notes
 
@@ -189,7 +198,7 @@ For optional local diagram rendering, put Java 17+ on the service PATH and the [
 | Component | Files |
 | --- | --- |
 | Setup and storage | scripts/deps.sh, start.ps1, init.py, schema.sql, connection.py |
-| Ticket operations and MCP | tickets.py, protocol.py |
+| Ticket operations and MCP | tickets.py, todos.py, protocol.py |
 | HTTP and dashboard | server.py, web/ |
 | Client registration | register.py, clients/ |
 | Read-only check and transaction tests | scripts/check.py, test_tickets.py |
