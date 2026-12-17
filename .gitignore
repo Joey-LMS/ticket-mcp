@@ -22,3 +22,6 @@ __pycache__/
 *.csv
 *.plist
 .runtime/
+
+/target/
+!/src/tools.json

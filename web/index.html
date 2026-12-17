@@ -73,7 +73,7 @@
     <dialog id="reader" aria-label="完整小票">
       <div class="row controls">
         <button id="back">← 上一张</button><button id="link">复制链接</button
-        ><button id="next">下一张 →</button
+        ><a id="exportPng" download hidden>导出 PNG</a><button id="next">下一张 →</button
         ><button id="close" aria-label="关闭">×</button>
       </div>
       <div id="scroll"><div id="paper"></div></div>
@@ -88,6 +88,7 @@
         <div class="row"><button type="button" id="discard">取消</button><button class="primary" id="save">保存</button></div>
       </form>
     </dialog>
+    <script src="/receipt.js"></script>
     <script src="/app.js"></script>
     <script src="/todos.js"></script>
   </body>

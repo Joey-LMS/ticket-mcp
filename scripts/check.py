@@ -1,14 +1,14 @@
 """Read-only verification of the local ticket endpoint."""
 
 import json
-from urllib.request import Request, urlopen
+from urllib.request import ProxyHandler, Request, build_opener
 
 URL = "http://127.0.0.1:8787/mcp"
 
 
 def request(method, **params):
     data = json.dumps(dict(jsonrpc="2.0", id=1, method=method, params=params)).encode()
-    with urlopen(
+    with build_opener(ProxyHandler({})).open(
         Request(
             URL,
             data,
@@ -34,7 +34,7 @@ def main():
     names = {t["name"] for t in request("tools/list")["tools"]}
     tickets = {
         "ticket_" + k
-        for k in ("create", "update", "add", "finish", "cancel", "list", "get")
+        for k in ("create", "update", "add", "finish", "cancel", "list", "get", "export")
     }
     notes = {
         "note_" + k
@@ -58,7 +58,7 @@ def main():
             result["content"][0]["text"]
         ):
             raise SystemExit(name + " 查询失败")
-    print("OK · ticket · 21 tools · ticket_list + note_list + todo_list")
+    print(f"OK · ticket {info['serverInfo']['version']} · {len(names)} tools · ticket_list + note_list + todo_list")
 
 
 if __name__ == "__main__":

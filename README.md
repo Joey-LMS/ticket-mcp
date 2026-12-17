@@ -2,9 +2,9 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-Track work across AI coding agents on one local dashboard. Agents use seven ticket tools to create tickets, add tasks, report progress and mark work as delivered. Search receipts by title, agent or ticket number and browse them by date in UTC+08:00 (the date changes at 16:00 UTC).
+Track work across coding agents on a local receipt board. Agents create tickets, report progress and deliver results. Search by title, agent or ticket number, or browse by date in UTC+08:00. Keep personal [to-dos](#personal-to-dos) separate. [Quick Notes](#quick-notes) holds unfinished ideas until you ask AI to turn them into knowledge.
 
-[Quick Notes](#quick-notes) gives unfinished ideas a place to wait until you ask AI to turn them into knowledge. Export Markdown and images together before archiving.
+One **Rust executable** serves the dashboard and all **22 MCP tools**. The web assets are embedded. No frontend build or Python service is required.
 
 ![Three receipts showing delivered, in-progress and blocked work](docs/board.jpg)
 
@@ -23,45 +23,47 @@ The dashboard is in Chinese. Both screenshots use fictional data. A fresh databa
 
 ## Ask your coding agent to install
 
-Open this repository in your local coding assistant and paste the following request.
+Open this checkout in your local coding assistant and paste the request below.
 
-> Install or upgrade Ticket MCP and its companion ticket-report Skill for my current client. Follow this README for my OS. Reuse the intended healthy service and preserve unrelated settings. Let me enter database credentials in my terminal. Verify the installed Skill file, then confirm the client has loaded ticket-report. Check all 21 MCP tools and call ticket_list without showing ticket contents. Report MCP connectivity, Skill installation and Skill loading separately. Flag any manual steps or checks that still require a restart.
+> Install or upgrade Ticket MCP and the ticket-report Skill for my current client. Follow this README for my OS. Identify any existing service before changing it. Reuse the intended healthy Rust instance and preserve settings and data. Let me enter database credentials in my terminal. Verify the installed Skill file and confirm the client has loaded ticket-report. Check all 22 MCP tools and call ticket_list without displaying ticket contents. Report service connectivity, Skill installation and Skill loading separately. Flag any manual steps or checks that need a restart.
 
 ## Before you start
 
-Run commands from the repository root. The client and server must share the same loopback network. The server name is `ticket` and its Streamable HTTP endpoint is `http://127.0.0.1:8787/mcp`. Keep it local. The service has no remote authentication.
+Run commands from the repository root. Keep the client and service on the same machine and loopback network. The service is named `ticket`, uses Streamable HTTP at `http://127.0.0.1:8787/mcp` and has no remote authentication. Do not expose it publicly.
 
-For a new instance, prepare an empty MySQL 8 database and a dedicated user with CREATE, REFERENCES, SELECT, INSERT and UPDATE privileges on that database. If using Docker, publish the database port on loopback only.
+- **Build** with current stable Rust, Cargo and a native C toolchain for bundled SQLite. Use the platform build tools on Windows, macOS or Linux.
+- **Client helpers** use Python 3.12. Registration uses PyYAML. Python also runs the checks, tests and optional macOS login installer. The server runs independently.
+- **First install** requires an existing empty local MySQL 8 database. Give a dedicated user `CREATE`, `REFERENCES`, `SELECT`, `INSERT` and `UPDATE` on that database. Publish Docker ports on loopback only. Enter settings in an interactive terminal. Never paste credentials into chat, print the configuration or store it in the checkout.
+- **Upgrade** keeps the same MySQL tables, connection file, SQLite checklists and note files. Confirm the old process and its launcher before stopping it. If it is your old Python service, stop it with its own launcher before starting Rust. Replace any old login item as described under [maintenance](#maintenance). Never stop an unknown process. Compare the version reported by the service check with the package version in `Cargo.toml`. Tool count alone cannot identify a Rust build.
 
-Enter the port, database name, username and password in an interactive terminal. If the agent has no terminal, the user should run the interactive setup step. Never send passwords in chat, print the configuration or store credentials in this repository. Setup preserves existing records.
-
-Choose [Windows](#windows) or [macOS and Linux](#macos-and-linux). If a check fails for any reason other than connection refused, investigate the port, service and database before continuing. Do not stop an unknown process.
+Choose [Windows](#windows) or [macOS and Linux](#macos-and-linux). For a standalone service without client helpers, use the [Rust commands](#rust-commands-and-storage).
 
 ## Windows
 
-Use native PowerShell on Windows 10 or 11 with Python 3.12 and the Python launcher or `python.exe` on PATH. Keep WSL and Windows virtual environments separate.
+Use native PowerShell on Windows 10 or 11. Install Windows Python 3.12 with the Python launcher or `python.exe` on PATH. Keep Windows and WSL virtual environments separate.
 
-1. Run `.\start.ps1 setup` to install dependencies, then `.\start.ps1 check`. Rerun setup if dependency installation was interrupted.
-2. If the intended instance passes, skip to registration. If the connection is refused, run `.\start.ps1 start` and enter your database settings. Keep that window open and run `.\start.ps1 check` in a second window.
-3. Run **one** command below. For self-managed DeepSeek-Harness, substitute the active configuration path. For Settings-managed deployments, use the [client notes](#client-notes) instead.
+1. Run `.\start.ps1 setup` to build the release binary and install registration dependencies, then `.\start.ps1 check`. Setup does not initialize MySQL.
+2. If the intended Rust instance passes, skip to registration. If the connection is refused, run `.\start.ps1 start`. It runs `init` only when the connection file is missing, then starts the foreground service. Leave that window open and run `.\start.ps1 check` in another window. For other errors, inspect the service, port and database first.
+3. Run **one** command below. For self-managed DeepSeek-Harness, set `CORDIS_CONFIG` in your shell to the active YAML file. Settings-managed deployments should follow the [manual instructions](#install-upgrade-and-verify-the-skill).
 
 ```powershell
 .\start.ps1 register -Client claude
 .\start.ps1 register -Client opencode
 .\start.ps1 register -Client codex
-.\start.ps1 register -Client deepseek-harness -Config 'C:\path to host\cordis.yml'
+.\start.ps1 register -Client deepseek-harness -Config $env:CORDIS_CONFIG
 ```
 
 <details>
-<summary>Run Python directly if PowerShell scripts are restricted</summary>
+<summary>Run commands directly if PowerShell scripts are restricted</summary>
 
-Follow your organization's policies. This example targets Codex. Skip init.py and server.py if the intended server is running.
+Follow your organization's policies. This example targets Codex. Skip the build and service commands if the intended server is running. Run `init` only for a new instance or to create missing tables.
 
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -X utf8 init.py
-.\.venv\Scripts\python.exe -X utf8 server.py
+cargo build --release --locked
+.\target\release\ticket-mcp.exe init
+.\target\release\ticket-mcp.exe serve
 # Run in a second window
 .\.venv\Scripts\python.exe -X utf8 scripts\check.py
 .\.venv\Scripts\python.exe -X utf8 register.py codex
@@ -69,13 +71,9 @@ py -3.12 -m venv .venv
 
 </details>
 
-Windows stores credentials in plain text at `%LOCALAPPDATA%\ticket-mcp\connection.json` under your user profile permissions. Keep this file private. Restart with `.\start.ps1 start`. Native Windows startup and client connections still need testing on Windows.
-
-Continue to [verification](#verify-the-installation).
+Windows stores credentials in plain text at `%LOCALAPPDATA%\ticket-mcp\connection.json` under your user profile permissions. Keep this file private. Native Windows startup and client connections still need testing on Windows. Continue to [Skill verification](#install-upgrade-and-verify-the-skill).
 
 ## macOS and Linux
-
-Use uv or Python 3.12 with venv.
 
 ### 1. Check for a running server
 
@@ -83,35 +81,32 @@ Use uv or Python 3.12 with venv.
 python3 scripts/check.py
 ```
 
-With uv alone, run `uv run --no-project --python 3.12 scripts/check.py`. If the result is `OK · ticket · 21 tools · ticket_list + note_list + todo_list`, confirm this is the intended instance, run `sh scripts/deps.sh` and skip to step 3. If the connection is refused, continue to step 2.
+With uv alone, run `uv run --no-project --python 3.12 scripts/check.py`. A successful check lists 22 tools and reads `ticket_list`, `note_list` and `todo_list`. If this is the intended Rust service, run `sh scripts/deps.sh` to prepare the Python registration helper and skip to step 3. If the connection is refused, continue to step 2. For other errors, check the service, port and database first.
 
-### 2. Start a new instance
+### 2. Start the service
 
 ```sh
-sh scripts/setup.sh
-.venv/bin/python -B server.py
+./start.sh
 ```
 
-The first command prompts for database settings. Credentials are stored in plain text outside the project at `~/.config/ticket-mcp/connection.json` with mode 600.
+The script builds the binary, runs `init` only if the connection file is missing and starts the service in the foreground. Enter the MySQL port, database, username and password locally when prompted. If the agent cannot prompt interactively, run this step yourself. The connection file is stored in plain text at `~/.config/ticket-mcp/connection.json` with mode `600`.
 
-Leave the server running in the foreground. In another terminal, run `.venv/bin/python scripts/check.py` before registering a client. Use `./start.sh` for subsequent starts. For a new Codex installation, `./start.sh --codex` combines setup, registration and startup. Skip step 3 in that case.
+For Codex, `./start.sh --codex` also registers the client and Skill. Use this **instead of** the command above and skip step 3. In either case, leave the server running and repeat the service check in another terminal.
 
 ### 3. Register one client
+
+Run `sh scripts/deps.sh` once if the registration helper is missing. With uv or Python 3.12 and venv, it installs PyYAML in `.venv`. Claude Code and Codex use their respective CLI user settings. For self-managed DeepSeek-Harness set `CORDIS_CONFIG` to the active YAML file in your shell.
 
 | Client | Command | Client check |
 | --- | --- | --- |
 | [Claude Code](https://code.claude.com/docs/en/mcp) | `.venv/bin/python register.py claude` | `claude mcp get ticket` |
 | [OpenCode](https://opencode.ai/docs/mcp-servers/) | `.venv/bin/python register.py opencode` | `opencode mcp list` |
 | [Codex](https://developers.openai.com/codex/mcp/) | `.venv/bin/python register.py codex` | `codex mcp get ticket` |
-| [DeepSeek-Harness](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/mcp/mcp-client/README.md) | `.venv/bin/python register.py deepseek-harness --config /path/to/cordis.yml` | Reload the configuration and check `mcp__ticket__ticket_list` |
-
-## Client notes
-
-Claude Code and Codex use their CLI's user configuration.
+| [DeepSeek-Harness](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/mcp/mcp-client/README.md) | `.venv/bin/python register.py deepseek-harness --config "$CORDIS_CONFIG"` | Reload the configuration and check `mcp__ticket__ticket_list` |
 
 ## Install, upgrade and verify the Skill
 
-Run the registration command above for **one** client, even when reusing a running service. Claude Code, Codex and OpenCode registration installs [ticket-report](SKILL.md), automatically replaces an older copy and checks the installed file. After updating this checkout, rerun registration to upgrade. There is no background updater. For a Git checkout, use `git pull --ff-only` when the branch allows it. If history has diverged, stop and inspect it before replacing local work.
+Register **one** client, even when reusing a running service. Claude Code, Codex and OpenCode registration installs [ticket-report](SKILL.md), automatically replaces an older copy and checks the installed file. After updating this checkout, rerun registration to upgrade. There is no background updater. For a Git checkout, use `git pull --ff-only` when the branch allows it. If history has diverged, stop and inspect it before replacing local work.
 
 The installer replaces a valid same-name Skill, including local edits. It retains the immediately preceding file as `.previous` beside the installed SKILL.md. Keep personal preferences in client instructions. Conflicting MCP entries, unrelated Skills and symlinked installations require manual review.
 
@@ -120,7 +115,6 @@ The installer replaces a valid same-name Skill, including local edits. It retain
 3. **Verify MCP.** Run the service check and the client checks below. A successful MCP call alone cannot establish Skill loading.
 
 DeepSeek-Harness uses manual workflow instructions. Follow its section below and check the active agent instructions separately. The installer does not manage a native Harness Skill.
-
 
 <details>
 <summary>OpenCode custom configuration or JSONC</summary>
@@ -160,9 +154,15 @@ Use [SKILL.md](SKILL.md) to configure the agent's ticket workflow. The installer
 
 ## Verify the installation
 
-Reload the client or open a new session. Confirm that it discovers `ticket_create`, `ticket_add`, `ticket_update`, `ticket_finish`, `ticket_cancel`, `ticket_list` and `ticket_get` plus the six to-do tools and eight note tools below. Use the names shown by your client, including any prefix. Call `ticket_list` once. An empty list is a valid result. If you can only see the configuration entry, report the connection as unverified.
+Reload the client or open a new session. Confirm that it discovers all 22 tools, including any client prefix. There are eight ticket tools (`ticket_create`, `ticket_add`, `ticket_update`, `ticket_finish`, `ticket_cancel`, `ticket_list`, `ticket_get`, `ticket_export`), six [to-do tools](#personal-to-dos) and eight [note tools](#quick-notes). Call `ticket_list` from the client. An empty list is valid. If you only see a configuration entry, report the connection as unverified.
 
 Open the [local dashboard](http://127.0.0.1:8787/) to view receipts.
+
+## Export a receipt as PNG
+
+Use `ticket_export` with the ticket ID or open a receipt and click **导出 PNG**. The tool returns the PNG, filename and a local download URL for the current version. Export again after the ticket changes. The image includes tasks, latest notes and delivery summary. The full update history stays on the dashboard.
+
+This optional renderer needs Node.js 22+ on the service's PATH and local Chrome. Set `CHROME_PATH` to the Chrome executable if needed and restart the service. The receipt board and text tools work without either dependency.
 
 ## Cancel work
 
@@ -185,24 +185,47 @@ The dashboard and MCP share a SQLite database created automatically in the user 
 **A staging area for your knowledge base.** Capture unfinished ideas now and ask AI to turn them into lasting knowledge later. [Quick Notes](http://127.0.0.1:8787/notes) shows dated receipts with author names and excerpts. Open a receipt to read or edit it. No ticket is required.
 
 - Use `note_create` with agent, title and markdown. Use `note_update` with id, version, title and markdown. Edits preserve the author.
-- Use `note_list`, `note_search` and `note_get` to browse, search and read. Use archived=true to browse archived notes.
+- Use `note_list`, `note_search` and `note_get` to browse, search and read. Use `archived=true` to browse archived notes.
 - Call `note_export` with id. Download the returned local ZIP link on the same machine. It contains index.md with author and diagram source plus referenced local images. Links expire on version changes or deletion.
 - Use `note_archive` and `note_restore` with id and version. **Seven days after archiving, the service permanently deletes the note and all its attachments.** Restore before expiration to cancel deletion. Cleanup runs on startup and every minute. Active notes and downloaded copies remain.
 
 Notes live under `~/.local/share/ticket-mcp/notes` outside MySQL. For images, pass a filename-to-Base64 map in images and use `![Caption](assets/example.png)`. Each request accepts 256 KiB of Markdown and 4 MiB of PNG, JPEG or WebP images. Remote images do not load.
 
-For optional local diagram rendering, put Java 17+ on the service PATH and the [PlantUML JAR](https://plantuml.com/download) at `.runtime/plantuml.jar` or set `PLANTUML_JAR`. Restart after environment changes. Some diagrams require Graphviz. Use a fenced plantuml block. The source stays readable without Java.
+To render diagrams locally, put Java 17+ on the service PATH and the [PlantUML JAR](https://plantuml.com/download) at `.runtime/plantuml.jar` or set `PLANTUML_JAR`. Restart after environment changes. Some diagrams require Graphviz. Use one diagram per fenced `plantuml` block. The source stays readable without Java.
+
+## Rust commands and storage
+
+```sh
+cargo build --release --locked
+./target/release/ticket-mcp init
+./target/release/ticket-mcp serve
+```
+
+Build again after changing Rust, tool definitions or web assets. If Cargo normally puts output elsewhere, add `--target-dir target` to the build command so the scripts can find the binary. Run `init` only when needed. It reuses existing settings and creates missing MySQL tables without clearing data. On macOS or Linux, `sh scripts/setup.sh` combines the build, Python helper setup and explicit `init`. It leaves the service stopped. The default command `serve` checks the tables and never creates MySQL tables.
+
+| Option | Purpose |
+| --- | --- |
+| `--config` | Private connection file outside the repository. On Unix use mode `600`. |
+| `--data-dir` | Contains `todos.sqlite3` and `notes/`. Defaults to `~/.local/share/ticket-mcp`. |
+| `--runtime-dir` | Optional local diagram dependencies. Defaults to `.runtime` under the working directory. |
+| `--port` | Loopback port. The bundled check and registration scripts expect `8787`. |
 
 ## Maintenance
 
 | Component | Files |
 | --- | --- |
-| Setup and storage | scripts/deps.sh, start.ps1, init.py, schema.sql, connection.py |
-| Ticket operations and MCP | tickets.py, todos.py, protocol.py |
-| HTTP and dashboard | server.py, web/ |
-| Client registration | register.py, clients/ |
-| Read-only check and transaction tests | scripts/check.py, test_tickets.py |
+| Startup and storage | `src/main.rs`, `src/config.rs`, `schema.sql` |
+| MCP and HTTP | `src/rpc.rs`, `src/tools.json`, `src/http.rs` |
+| Tickets, to-dos and notes | `src/tickets.rs`, `src/todos.rs`, `src/notes.rs`, `src/notes/` |
+| Dashboard and PNG | `web/`, `src/png.rs` |
+| Registration and verification | `register.py`, `clients/`, `SKILL.md`, `scripts/check.py` |
 
-Run `.venv/bin/python -m unittest` against a dedicated test database. Transactions roll back but auto-increment values may advance. Removing a client configuration leaves the database intact.
+After installing the registration helper, run `.venv/bin/python -m unittest test_skill` to test Skill upgrades. For the server, run the following commands. Integration tests use local Docker with an isolated `mysql:8.0.46` instance. Append `--png` to exercise local Chrome export. Set `TICKET_TEST_RUNTIME` to a directory containing the optional PlantUML runtime to test diagrams.
 
-On macOS, stop the foreground server and run `.venv/bin/python scripts/autostart.py` from a permanent checkout to start at login. To remove the login item, run `launchctl bootout gui/$(id -u)/local.ticket-mcp` before removing `~/Library/LaunchAgents/local.ticket-mcp.plist`.
+```sh
+cargo test --locked
+cargo build --release --locked
+python3 tests/integration.py
+```
+
+On macOS, stop the foreground server and run `python3 scripts/autostart.py` from a permanent checkout after building. The login item runs `target/release/ticket-mcp` with the repository as its working directory and restarts it on exit. Set any optional `CHROME_PATH` or `PLANTUML_JAR` before installing the login item. To remove or replace it, run `launchctl bootout gui/$(id -u)/local.ticket-mcp` before removing `~/Library/LaunchAgents/local.ticket-mcp.plist`. Removing client registration leaves stored data intact.

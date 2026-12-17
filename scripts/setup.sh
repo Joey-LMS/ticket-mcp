@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
+cargo build --release --locked --target-dir target
 sh scripts/deps.sh
-.venv/bin/python -B init.py
+target/release/ticket-mcp init

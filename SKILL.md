@@ -5,7 +5,7 @@ description: 按用户和项目规则使用本机 ticket MCP 登记事项，执�
 
 # 票据室
 
-看板 http://127.0.0.1:8787/ ，服务名 ticket，使用 MCP 工具。新单据统一由网页组件展示。无需生成 PNG。
+看板 http://127.0.0.1:8787/ ，服务名 ticket，使用 MCP 工具。默认提供网页链接。用户要求导出工单图片时，使用下方的 PNG 导出工具。
 
 1. 先按用户和项目规则判断是否需要工单，不为建单拆分任务。需要建单时调用 ticket_create，传 agent、title、tasks。agent 用自身稳定名称或任务标识，tasks 是按执行顺序的短标题数组。记录返回的 id、version 和 url。每个任务只开一张，续做或重试先用 ticket_list 和 ticket_get 找回原单。
 2. 事项开始、完成、受阻时及时调用 ticket_update，传 id、agent、version、task（从 1 开始）、state（todo、doing、blocked、done）、note（真实进展、证据或阻碍）。每次写入沿用返回的新版本。版本冲突先查 ticket_get，核对现有内容再决定是否重试。新增事项用 ticket_add，传 id、agent、version 和 title。
@@ -13,6 +13,10 @@ description: 按用户和项目规则使用本机 ticket MCP 登记事项，执�
 4. ticket_list 支持 day（YYYY-MM-DD）、agent、status（active、delivered 或 cancelled）、query 和 offset。ticket_get 传 id 获取详情。按用户要求只查询时无需开新单。
 5. 不写入密钥、私人对话、原始数据或长日志。工具不可用时如实说明，继续不依赖工单的工作，恢复后核实补记，不虚构时间。
 6. 仅在用户明确取消或授权废弃时操作。整单用 ticket_cancel，传 id、agent、最新 version 和非空 reason。单项用 ticket_update，state 设为 cancelled，note 写清原因。废弃项从完成率排除，最后一个有效事项需改用整单废弃。废弃不可撤销，保留历史，不会终止后台进程。不得用废弃掩盖失败或受阻。
+
+## 工单图片
+
+用户要求图片时，按工单号调用 `ticket_export`，例如 `{"id":1}`。返回本机下载链接、文件名和 PNG 图片。优先把图片交给用户，也可保存到用户指定位置。下载链接只对应当时的工单版本，已更新时重新导出。导出包含交付摘要、全部事项和最新备注，省略更新流水。工具暂未刷新时，可从本机完整工单点击「导出 PNG」。不另建工单，不改原记录，不对外上传。
 
 ## 独立便签
 

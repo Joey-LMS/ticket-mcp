@@ -414,6 +414,11 @@ body:has(dialog[open]) {
   gap: 2px;
   font-size: 13px;
 }
+.controls a {
+  color: inherit;
+  text-decoration: none;
+}
+.controls a:hover,
 .controls button:hover:not(:disabled) {
   color: white;
 }

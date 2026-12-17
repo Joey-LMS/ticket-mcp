@@ -1,7 +1,2 @@
-cffi==2.1.1
-cryptography==51.0.1
-pycparser==3.12
-pymysql==1.2.4
+# Client registration and Skill validation only.
 PyYAML==6.0.3
-tzdata>=2025.2; sys_platform == "win32"
-markdown-it-py==4.3.0

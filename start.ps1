@@ -9,6 +9,7 @@ $ErrorActionPreference = 'Stop'
 Push-Location -LiteralPath $PSScriptRoot
 try {
     $python = Join-Path $PSScriptRoot '.venv\Scripts\python.exe'
+    $binary = Join-Path $PSScriptRoot 'target\release\ticket-mcp.exe'
     function Invoke-Checked {
         param([string]$Program, [string[]]$Arguments)
         & $Program @Arguments
@@ -17,7 +18,10 @@ try {
     if ($Action -eq 'register' -and -not $Client) { throw 'Specify -Client' }
     if ($Client -and $Action -ne 'register') { throw 'Use register with -Client' }
     if ($Config -and $Client -ne 'deepseek-harness') { throw 'Unexpected -Config' }
-    if ($Action -eq 'setup' -or -not (Test-Path -LiteralPath $python)) {
+    if ($Action -in 'setup','start') {
+        Invoke-Checked 'cargo.exe' @('build','--release','--locked','--target-dir','target')
+    }
+    if ($Action -eq 'setup' -or ($Action -ne 'start' -and -not (Test-Path -LiteralPath $python))) {
         if (-not (Test-Path -LiteralPath $python)) {
             if (Test-Path '.venv') { throw 'Use a clean checkout without a foreign virtual environment.' }
             if (Get-Command py.exe -ErrorAction SilentlyContinue) {
@@ -30,8 +34,11 @@ try {
     }
     switch ($Action) {
         'start' {
-            Invoke-Checked $python @('-X','utf8','-B','init.py')
-            Invoke-Checked $python @('-X','utf8','-B','server.py')
+            $connection = Join-Path $env:LOCALAPPDATA 'ticket-mcp\connection.json'
+            if (-not (Test-Path -LiteralPath $connection)) {
+                Invoke-Checked $binary @('init')
+            }
+            Invoke-Checked $binary @('serve')
         }
         'check' { Invoke-Checked $python @('-X','utf8','-B','scripts/check.py') }
         'register' {
