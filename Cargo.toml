@@ -1,6 +1,6 @@
 [package]
 name = "ticket-mcp"
-version = "2.0.0"
+version = "2.3.0"
 edition = "2024"
 publish = false
 
@@ -10,6 +10,7 @@ base64 = "0.22"
 caseless = "0.2"
 chrono = "0.4"
 clap = { version = "4", features = ["derive"] }
+math-core = "0.9.1"
 percent-encoding = "2"
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 pulldown-cmark-escape = "0.11"

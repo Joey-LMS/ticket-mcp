@@ -4,7 +4,7 @@
 
 在本机看板上跟进多位编程助手的工作。Agent 通过 MCP 登记计划、更新进度、归档交付。小票按 UTC+08:00 的日期并排展示，支持按标题、Agent 和单号搜索。[个人待办](#个人待办)单独管理。[便签室](#便签室)暂存未成形的想法，方便后续交给 AI 整理成知识。
 
-**一个 Rust 可执行文件**内置网页和 **22 个 MCP 工具**，无需构建前端，也无需运行 Python 服务。
+**一个 Rust 可执行文件**内置网页和 **27 个 MCP 工具**，无需构建前端，也无需运行 Python 服务。
 
 ![按日期并排展示已交付、进行中和受阻的三张小票](docs/board.jpg)
 
@@ -25,13 +25,13 @@
 
 在本机编程助手里打开这个仓库，发送下面这段话。
 
-> 请按本仓库 README 识别操作系统和当前客户端，安装或升级 Ticket MCP 及配套的 ticket-report Skill。先确认已有服务来源，复用运行正常的目标 Rust 实例，保留原有配置与数据。数据库口令由我在终端输入。先验证 Skill 文件，再确认客户端已加载 ticket-report。检查全部 22 个 MCP 工具并只读调用 ticket_list，不展示工单内容。分别报告 MCP 连接、Skill 安装和 Skill 加载结果，注明待重启或人工处理的步骤。
+> 请按本仓库 README 识别操作系统和当前客户端，安装或升级 Ticket MCP 及配套的 ticket-report Skill。先确认已有服务来源，复用运行正常的目标 Rust 实例，保留原有配置与数据。数据库口令由我在终端输入。先验证 Skill 文件，再确认客户端已加载 ticket-report。检查全部 27 个 MCP 工具并只读调用 ticket_list，不展示工单内容。分别报告 MCP 连接、Skill 安装和 Skill 加载结果，注明待重启或人工处理的步骤。
 
 ## 安装前准备
 
 在项目根目录执行命令。客户端和服务需要共享本机回环网络。服务名为 `ticket`，使用 Streamable HTTP，地址为 `http://127.0.0.1:8787/mcp`。服务没有远程鉴权，请勿对外转发。
 
-- **构建**需要当前稳定版 Rust、Cargo 和系统 C 编译工具链，用于编译随程序提供的 SQLite。
+- **构建**需要当前稳定版 Rust（1.96 或更高）、Cargo 和系统 C 编译工具链，用于编译随程序提供的 SQLite。
 - **客户端辅助脚本**使用 Python 3.12，注册依赖 PyYAML。Python 也用于检查、测试和安装可选的 macOS 登录启动项。日常运行服务只需 Rust 可执行文件和本机数据库。
 - **首次安装**需要本机 MySQL 8 和已创建的空库。为专用用户授予该库的 `CREATE`、`REFERENCES`、`SELECT`、`INSERT`、`UPDATE` 权限。Docker 仅将数据库端口映射到本机回环地址。在交互终端输入连接信息，切勿在对话中发送口令、打印配置或将凭据存入项目。
 - **旧版升级**沿用原 MySQL 表、连接文件、SQLite 待办和便签目录。先确认旧进程和启动方式。如果是自己的 Python 旧服务，先通过原启动方式停用，再启动 Rust 版。原有登录启动项按[维护说明](#项目维护)替换。不要停止未知进程。核对服务检查输出的版本与 `Cargo.toml` 的包版本。单靠工具数量无法判断是否已换成 Rust 版。
@@ -81,7 +81,7 @@ Windows 连接信息以明文保存在 `%LOCALAPPDATA%\ticket-mcp\connection.jso
 python3 scripts/check.py
 ```
 
-只有 uv 时可用 `uv run --no-project --python 3.12 scripts/check.py`。通过时会显示 22 个工具，并成功读取 `ticket_list`、`note_list` 和 `todo_list`。确认是目标 Rust 实例后，执行 `sh scripts/deps.sh` 准备注册工具，直接去第 3 步。连接被拒绝时进入第 2 步。其他错误先检查服务、端口和数据库。
+只有 uv 时可用 `uv run --no-project --python 3.12 scripts/check.py`。通过时会显示 27 个工具，并成功读取 `ticket_list`、`note_list` 和 `todo_list`。确认是目标 Rust 实例后，执行 `sh scripts/deps.sh` 准备注册工具，直接去第 3 步。连接被拒绝时进入第 2 步。其他错误先检查服务、端口和数据库。
 
 ### 2. 启动服务
 
@@ -152,13 +152,52 @@ DeepSeek-Harness 需按下文手动配置工作流，并核对当前 Agent 生�
 
 ## 安装验收
 
-重载目标客户端或新开会话，确认能发现全部 22 个工具。工单有 `ticket_create`、`ticket_add`、`ticket_update`、`ticket_finish`、`ticket_cancel`、`ticket_list`、`ticket_get`、`ticket_export` 八个工具，另有六个[个人待办工具](#个人待办)和八个[便签工具](#便签室)。若名称带前缀，以客户端实际显示为准。在客户端调用一次 `ticket_list`，空列表也算成功。仅看到配置条目时应报告“已注册，连接待验证”。
+重载目标客户端或新开会话，确认能发现全部 27 个工具。工单有 `ticket_create`、`ticket_add`、`ticket_update`、`ticket_finish`、`ticket_cancel`、`ticket_list`、`ticket_get`、`ticket_export`、`ticket_mark` 九个工具，另有四个[研究报告工具](#研究报告)、六个[个人待办工具](#个人待办)和八个[便签工具](#便签室)。若名称带前缀，以客户端实际显示为准。在客户端调用一次 `ticket_list`，空列表也算成功。仅看到配置条目时应报告“已注册，连接待验证”。
 
 打开[票据室](http://127.0.0.1:8787/)查看看板。
 
+## 星标与补写结论
+
+顶部的「便签」「待办」「工单」始终按同一顺序排列。进入工单后，点击小票编号旁的星形按钮即可标星，再点一次取消。用[星标筛选](http://127.0.0.1:8787/?starred=true)集中查看，也可以叠加交付状态、作者、日期和搜索条件。
+
+星标和结论是两个独立字段，适用于所有工单。星标无需结论，填写或编辑结论也无需标星。打开完整小票，在完成进度下点击「补写结论」或「编辑结论」。可以只保存结论，或用「保存并标星」一次完成两项操作。标注不会改变工单状态、交付摘要、报告正文或归档日期。
+
+Agent 在用户要求时调用 `ticket_get` 读取工单，再用 `ticket_mark` 传 `id`、最新 `version` 和 `starred` 或 `conclusion`，也可以同时传入两项。省略的字段保持原值。用 `ticket_list(starred=true)` 列出星标票。标注会更新工单版本，冲突时重新读取并核对。
+
+## 在小票底部写研究结论
+
+交付时，`ticket_finish` 的必填参数 `summary` 记录完成的工作和核验情况。复杂研究可另传 `conclusion`，写清本轮判断、关键依据和适用范围。它接受 1 至 1600 个字符的纯文本，支持换行。归档后原事项和交付摘要锁定，结论仍可通过小票或 `ticket_mark` 编辑。
+
+看板显示结论预览，打开完整小票或调用 `ticket_get` 可读全文。日常任务通常省略 `conclusion`，小票不会显示空栏。
+
+## 研究报告
+
+一张工单可以附一份长期保留的 Markdown 报告。小票底部显示结论、字数和图数。点「阅读报告」可按目录跳转、放大图片、复制阅读链接或下载 ZIP。PNG 小票只显示结论和报告统计。
+
+**一次交付**时，给 `ticket_finish` 同时传入 `summary`、`conclusion` 和 `report`。使用真实工单的 `id`、`agent` 和最新 `version`。例如，下面是 `report` 参数的值。
+
+```json
+{"markdown":"## 方法\n\n逐期比较两个窗口。\n\n## 结果\n\n三期领先，一期落后。样本不足以判断能否跨年延续。"}
+```
+
+**分段撰写**时，每次修改都传工单的 `id`、所属 `agent` 和最新 `version`。普通进度更新和报告修改共用工单版本。先核对已有内容，再用返回的新版本继续。
+
+| 工具 | 用法 |
+| --- | --- |
+| `ticket_report_write` | 传 `markdown`、可选 `images` 和 `mode`。`replace` 写入或整篇替换，保留仍引用的配图。`append` 按原文拼接，段首换行自行提供，新增图片须用新文件名。 |
+| `ticket_report_get` | 只传工单 `id` 即可读原文和文件清单。默认每页 12,000 字符，`limit` 最大 65,536。续读将 `next_offset` 作为 `offset`，并把 `report.version` 作为 `report_version`，直至 `next_offset` 为空。 |
+| `ticket_report_export` | 传工单 `id`，获取 ZIP 下载地址和文件清单。ZIP 含 `index.md` 原文和 `assets/` 引用的原图，公式及 PlantUML 保留源码。草稿变化后需重新获取链接。 |
+| `ticket_report_discard` | 仅在用户确认后删除未交付的报告草稿及附件。工单事项保留。 |
+
+通过 `ticket_get` 返回的 `report.url` 预览。已有草稿时，交付只传 `summary` 和 `conclusion` 等常规参数，省略 `report`。服务会把当前草稿随工单锁定。发生超时先重读版本和正文，避免重复追加。
+
+正文支持表格、代码块、`plantuml` 围栏和行内 `$...$`、独立 `$$...$$` 公式。公式在本机转为 MathML，不支持或过于复杂的公式保留 TeX 原文。PlantUML 依赖本机 Java 和 JAR。正文上限 1 MiB。图片用 `![说明](assets/curve.png)` 引用，`images` 是文件名到 Base64 的映射，支持 PNG、JPEG、WebP、GIF。文件名使用字母、数字、短横线、下划线和小写扩展名。单次上传图片合计最多 4 MiB，每份报告最多 128 张、合计 32 MiB。外部图片和越界路径会被拒绝。
+
+MySQL 工单记录关联信息，正文和图片存放在数据目录的 `reports/`，不受便签七天清理影响。迁移时需同时保留数据库和本地数据目录。
+
 ## 导出工单 PNG
 
-用工单 ID 调用 `ticket_export`，或打开完整小票点击「导出 PNG」。工具返回 PNG 图片、文件名和当前版本的本机下载链接。工单有更新时请重新导出。图片包含全部事项、最新备注和交付摘要，完整更新记录可在看板查看。
+用工单 ID 调用 `ticket_export`，或打开完整小票点击「导出 PNG」。工具返回 PNG 图片、文件名和当前版本的本机下载链接。工单有更新时请重新导出。图片包含全部事项、最新备注、交付摘要和已填写的结论，完整更新记录可在看板查看。
 
 仅此功能需要 Node.js 22+ 和本机 Chrome。确保服务的 PATH 中能找到 Node.js。若 Chrome 不在默认位置，请将 `CHROME_PATH` 指向 Chrome 可执行文件并重启服务。缺少这两项依赖仍可使用网页和文字工具。
 
@@ -167,7 +206,7 @@ DeepSeek-Harness 需按下文手动配置工作流，并核对当前 Agent 生�
 - 整单废弃调用 `ticket_cancel`，传入 `id`、`agent`、最新 `version` 和非空原因 `reason`。工单锁定，保留原事项状态和历史。使用 `ticket_list(status="cancelled")` 或「已废弃」筛选查看，未交付和已交付筛选均排除废弃单。
 - 单项废弃调用 `ticket_update`，除身份和版本外传入从 1 开始的 `task`、`state="cancelled"` 和写明原因的 `note`。废弃项可查，不计入完成率。其余事项完成后可以交付。最后一个有效事项如需废弃，请改用整单废弃。
 
-废弃不可撤销，不能修改已交付工单，也不会终止后台进程。
+废弃不可撤销，不能废弃已交付工单，也不会终止后台进程。
 
 ## 个人待办
 
@@ -204,7 +243,7 @@ cargo build --release --locked
 | 参数 | 用途 |
 | --- | --- |
 | `--config` | 项目外的私有连接文件。Unix 权限设为 `600`。 |
-| `--data-dir` | 存放 `todos.sqlite3` 和 `notes/`，默认使用 `~/.local/share/ticket-mcp`。 |
+| `--data-dir` | 存放 `todos.sqlite3`、`notes/` 和 `reports/`，默认使用 `~/.local/share/ticket-mcp`。 |
 | `--runtime-dir` | 可选的本地图表依赖目录，默认为工作目录下的 `.runtime`。 |
 | `--port` | 本机回环端口，随附的检查和注册脚本使用 `8787`。 |
 
@@ -214,7 +253,7 @@ cargo build --release --locked
 | --- | --- |
 | 启动和存储 | `src/main.rs`、`src/config.rs`、`schema.sql` |
 | MCP 和 HTTP | `src/rpc.rs`、`src/tools.json`、`src/http.rs` |
-| 工单、待办和便签 | `src/tickets.rs`、`src/todos.rs`、`src/notes.rs`、`src/notes/` |
+| 工单、研究报告、待办和便签 | `src/tickets.rs`、`src/reports.rs`、`src/todos.rs`、`src/notes.rs`、`src/notes/` |
 | 看板和 PNG | `web/`、`src/png.rs` |
 | 注册与检查 | `register.py`、`clients/`、`SKILL.md`、`scripts/check.py` |
 

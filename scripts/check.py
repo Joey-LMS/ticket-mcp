@@ -34,7 +34,8 @@ def main():
     names = {t["name"] for t in request("tools/list")["tools"]}
     tickets = {
         "ticket_" + k
-        for k in ("create", "update", "add", "finish", "cancel", "list", "get", "export")
+        for k in ("create", "update", "add", "finish", "cancel", "list", "get", "export", "mark",
+                  "report_write", "report_get", "report_export", "report_discard")
     }
     notes = {
         "note_" + k

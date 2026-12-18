@@ -2,6 +2,7 @@ mod config;
 mod http;
 mod notes;
 mod png;
+mod reports;
 mod rpc;
 mod tickets;
 mod todos;

@@ -4,7 +4,7 @@
 
 Track work across coding agents on a local receipt board. Agents create tickets, report progress and deliver results. Search by title, agent or ticket number, or browse by date in UTC+08:00. Keep personal [to-dos](#personal-to-dos) separate. [Quick Notes](#quick-notes) holds unfinished ideas until you ask AI to turn them into knowledge.
 
-One **Rust executable** serves the dashboard and all **22 MCP tools**. The web assets are embedded. No frontend build or Python service is required.
+One **Rust executable** serves the dashboard and all **27 MCP tools**. The web assets are embedded. No frontend build or Python service is required.
 
 ![Three receipts showing delivered, in-progress and blocked work](docs/board.jpg)
 
@@ -25,13 +25,13 @@ The dashboard is in Chinese. Both screenshots use fictional data. A fresh databa
 
 Open this checkout in your local coding assistant and paste the request below.
 
-> Install or upgrade Ticket MCP and the ticket-report Skill for my current client. Follow this README for my OS. Identify any existing service before changing it. Reuse the intended healthy Rust instance and preserve settings and data. Let me enter database credentials in my terminal. Verify the installed Skill file and confirm the client has loaded ticket-report. Check all 22 MCP tools and call ticket_list without displaying ticket contents. Report service connectivity, Skill installation and Skill loading separately. Flag any manual steps or checks that need a restart.
+> Install or upgrade Ticket MCP and the ticket-report Skill for my current client. Follow this README for my OS. Identify any existing service before changing it. Reuse the intended healthy Rust instance and preserve settings and data. Let me enter database credentials in my terminal. Verify the installed Skill file and confirm the client has loaded ticket-report. Check all 27 MCP tools and call ticket_list without displaying ticket contents. Report service connectivity, Skill installation and Skill loading separately. Flag any manual steps or checks that need a restart.
 
 ## Before you start
 
 Run commands from the repository root. Keep the client and service on the same machine and loopback network. The service is named `ticket`, uses Streamable HTTP at `http://127.0.0.1:8787/mcp` and has no remote authentication. Do not expose it publicly.
 
-- **Build** with current stable Rust, Cargo and a native C toolchain for bundled SQLite. Use the platform build tools on Windows, macOS or Linux.
+- **Build** with current stable Rust (1.96 or later), Cargo and a native C toolchain for bundled SQLite. Use the platform build tools on Windows, macOS or Linux.
 - **Client helpers** use Python 3.12. Registration uses PyYAML. Python also runs the checks, tests and optional macOS login installer. The server runs independently.
 - **First install** requires an existing empty local MySQL 8 database. Give a dedicated user `CREATE`, `REFERENCES`, `SELECT`, `INSERT` and `UPDATE` on that database. Publish Docker ports on loopback only. Enter settings in an interactive terminal. Never paste credentials into chat, print the configuration or store it in the checkout.
 - **Upgrade** keeps the same MySQL tables, connection file, SQLite checklists and note files. Confirm the old process and its launcher before stopping it. If it is your old Python service, stop it with its own launcher before starting Rust. Replace any old login item as described under [maintenance](#maintenance). Never stop an unknown process. Compare the version reported by the service check with the package version in `Cargo.toml`. Tool count alone cannot identify a Rust build.
@@ -81,7 +81,7 @@ Windows stores credentials in plain text at `%LOCALAPPDATA%\ticket-mcp\connectio
 python3 scripts/check.py
 ```
 
-With uv alone, run `uv run --no-project --python 3.12 scripts/check.py`. A successful check lists 22 tools and reads `ticket_list`, `note_list` and `todo_list`. If this is the intended Rust service, run `sh scripts/deps.sh` to prepare the Python registration helper and skip to step 3. If the connection is refused, continue to step 2. For other errors, check the service, port and database first.
+With uv alone, run `uv run --no-project --python 3.12 scripts/check.py`. A successful check lists 27 tools and reads `ticket_list`, `note_list` and `todo_list`. If this is the intended Rust service, run `sh scripts/deps.sh` to prepare the Python registration helper and skip to step 3. If the connection is refused, continue to step 2. For other errors, check the service, port and database first.
 
 ### 2. Start the service
 
@@ -154,13 +154,52 @@ Use [SKILL.md](SKILL.md) to configure the agent's ticket workflow. The installer
 
 ## Verify the installation
 
-Reload the client or open a new session. Confirm that it discovers all 22 tools, including any client prefix. There are eight ticket tools (`ticket_create`, `ticket_add`, `ticket_update`, `ticket_finish`, `ticket_cancel`, `ticket_list`, `ticket_get`, `ticket_export`), six [to-do tools](#personal-to-dos) and eight [note tools](#quick-notes). Call `ticket_list` from the client. An empty list is valid. If you only see a configuration entry, report the connection as unverified.
+Reload the client or open a new session. Confirm that it discovers all 27 tools, including any client prefix. There are nine ticket tools (`ticket_create`, `ticket_add`, `ticket_update`, `ticket_finish`, `ticket_cancel`, `ticket_list`, `ticket_get`, `ticket_export`, `ticket_mark`), four [research report tools](#research-reports), six [to-do tools](#personal-to-dos) and eight [note tools](#quick-notes). Call `ticket_list` from the client. An empty list is valid. If you only see a configuration entry, report the connection as unverified.
 
 Open the [local dashboard](http://127.0.0.1:8787/) to view receipts.
 
+## Star tickets and edit conclusions
+
+The header always shows Notes, To-dos and Tickets in that order. Click the star next to a ticket number to mark it or remove its star. The [starred view](http://127.0.0.1:8787/?starred=true) works with the status, author, date and search filters.
+
+Stars and conclusions are independent on every ticket. Open a receipt and choose **补写结论** or **编辑结论** below the progress section. Choose **保存结论** to save just the conclusion, or **保存并标星** to save and star it together. Both actions preserve the task status, delivery summary, report body and archive date.
+
+When requested, call `ticket_get` first, then pass the ticket `id`, current `version` and either or both of `starred` and `conclusion` to `ticket_mark`. Only the fields you supply change. Use `ticket_list(starred=true)` to filter the list. Changes advance the ticket version, so read it again after a conflict.
+
+## Add a research conclusion
+
+When calling `ticket_finish`, use the required `summary` for work completed and checks performed. For a research task, use the optional `conclusion` to state the finding, supporting evidence and limits. It accepts 1 to 1,600 characters of plain text, including line breaks. Delivery locks the original tasks and summary. The conclusion remains editable through the receipt or `ticket_mark`.
+
+The board previews the conclusion. Open the receipt or call `ticket_get` to read it in full. For routine work, omit `conclusion` and the section stays hidden.
+
+## Research reports
+
+Attach one long-lived Markdown report to a ticket. The receipt shows its conclusion, character count and figure count. Choose **阅读报告** to navigate sections, enlarge images, copy the reader link or download a ZIP. The PNG stays compact and includes only the conclusion and report counts.
+
+**One-step delivery** uses `ticket_finish` with the actual ticket `id`, owning `agent`, latest `version`, `summary`, `conclusion` and a `report` object. A sample value for `report` follows.
+
+```json
+{"markdown":"## Method\n\nCompare the two windows each quarter.\n\n## Results\n\nThree quarters led and one lagged. The sample covers a single year."}
+```
+
+**Draft in sections** using the following tools. Every edit requires the ticket ID, owner and current ticket version. Draft edits and task updates advance the same ticket version. Review existing content before editing and use the version returned by the last write.
+
+| Tool | Usage |
+| --- | --- |
+| `ticket_report_write` | Supply `markdown`, optional `images` and `mode`. Use `replace` for a complete draft, retaining referenced images. Use `append` for exact concatenation, including any leading newlines. Give new images unique names. |
+| `ticket_report_get` | Pass the ticket `id` for Markdown and the file list. The default page holds 12,000 characters and the maximum `limit` is 65,536. Pass `next_offset` as `offset` and `report.version` as `report_version` until `next_offset` is null. |
+| `ticket_report_export` | Pass the ticket `id` for the file list and local ZIP link. It contains the original `index.md`, including diagram and formula source, and images under `assets/`. Request a fresh link after editing a draft. |
+| `ticket_report_discard` | With explicit user approval, remove an undelivered draft and its images. Tasks remain intact. |
+
+Preview the `report.url` returned by `ticket_get`. When a draft exists, omit `report` from `ticket_finish` and include both `summary` and `conclusion`. Delivery locks the current report. After a timeout, read the ticket and draft before retrying an append.
+
+Markdown supports tables, code blocks, fenced `plantuml` diagrams and inline `$...$` or display `$$...$$` formulas. Conversion to MathML runs locally. Unsupported or overly complex formulas remain as TeX. PlantUML requires local Java and the JAR. The body limit is 1 MiB. Reference images as `![Caption](assets/curve.png)` and supply a filename-to-Base64 map in `images`. Use letters, numbers, hyphens, underscores and lowercase PNG, JPEG, WebP or GIF extensions. Upload up to 4 MiB of images per write, with up to 128 images and 32 MiB total per report. External images and unsafe paths are rejected.
+
+MySQL tracks the association. The data directory stores Markdown and pictures under `reports/`, outside the seven-day note cleanup. Move both the database and local data directory when migrating.
+
 ## Export a receipt as PNG
 
-Use `ticket_export` with the ticket ID or open a receipt and click **导出 PNG**. The tool returns the PNG, filename and a local download URL for the current version. Export again after the ticket changes. The image includes tasks, latest notes and delivery summary. The full update history stays on the dashboard.
+Use `ticket_export` with the ticket ID or open a receipt and click **导出 PNG**. The tool returns the PNG, filename and a local download URL for the current version. Export again after the ticket changes. The image includes tasks, latest notes, the delivery summary and any conclusion. The full update history stays on the dashboard.
 
 This optional renderer needs Node.js 22+ on the service's PATH and local Chrome. Set `CHROME_PATH` to the Chrome executable if needed and restart the service. The receipt board and text tools work without either dependency.
 
@@ -206,7 +245,7 @@ Build again after changing Rust, tool definitions or web assets. If Cargo normal
 | Option | Purpose |
 | --- | --- |
 | `--config` | Private connection file outside the repository. On Unix use mode `600`. |
-| `--data-dir` | Contains `todos.sqlite3` and `notes/`. Defaults to `~/.local/share/ticket-mcp`. |
+| `--data-dir` | Contains `todos.sqlite3`, `notes/` and `reports/`. Defaults to `~/.local/share/ticket-mcp`. |
 | `--runtime-dir` | Optional local diagram dependencies. Defaults to `.runtime` under the working directory. |
 | `--port` | Loopback port. The bundled check and registration scripts expect `8787`. |
 
@@ -216,7 +255,7 @@ Build again after changing Rust, tool definitions or web assets. If Cargo normal
 | --- | --- |
 | Startup and storage | `src/main.rs`, `src/config.rs`, `schema.sql` |
 | MCP and HTTP | `src/rpc.rs`, `src/tools.json`, `src/http.rs` |
-| Tickets, to-dos and notes | `src/tickets.rs`, `src/todos.rs`, `src/notes.rs`, `src/notes/` |
+| Tickets, reports, to-dos and notes | `src/tickets.rs`, `src/reports.rs`, `src/todos.rs`, `src/notes.rs`, `src/notes/` |
 | Dashboard and PNG | `web/`, `src/png.rs` |
 | Registration and verification | `register.py`, `clients/`, `SKILL.md`, `scripts/check.py` |
 

@@ -1,0 +1,123 @@
+/* Keep the receipt's paper, ink and highlighter, but size the page for long reading. */
+#report, #reportZoom { width: min(95vw, 1096px); height: 92dvh }
+#report[open], #reportZoom[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) }
+:is(#report, #reportZoom) [hidden] { display: none }
+:is(#report, #reportZoom) .controls { gap: 16px; justify-content: flex-end }
+:is(#report, #reportZoom) .controls > :first-child { margin-right: auto }
+:is(#report, #reportZoom) .controls :is(button, a) { white-space: nowrap; padding-inline: 4px }
+#reportClose, #zoomClose { font-size: 25px }
+#reportZip:hover { text-decoration: underline }
+.report-paper {
+  display: flex;
+  background: #fffbf2;
+  border-radius: 4px;
+  box-shadow: 0 12px 50px #0c1d1833;
+  overflow: hidden;
+}
+#reportIndex {
+  flex: 0 0 21%;
+  border-right: 1px dashed var(--rule);
+  padding: 36px 10px 24px 18px;
+  background: #f7f3e9;
+  display: flex;
+  flex-direction: column;
+}
+#reportIndex strong {
+  margin: 0 12px 16px;
+  font-size: 12px;
+  color: var(--fade);
+  letter-spacing: .13em;
+}
+#reportOutline, #reportScroll, #zoomPan {
+  position: relative;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #bdbbb1 transparent;
+}
+#reportOutline button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border-left: 2px solid transparent;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+#reportOutline button.subsection { padding-left: 22px; color: var(--fade); font-size: 13px }
+#reportOutline button[aria-current] {
+  border-color: var(--green);
+  background: #1169540d;
+  font-weight: 600;
+  color: var(--green);
+}
+#reportScroll { flex: 1; min-width: 0; outline-offset: -2px }
+#reportArticle {
+  margin: 0 auto;
+  max-width: 840px;
+  padding: 40px clamp(24px, 4vw, 60px) 80px;
+  overflow-wrap: anywhere;
+  line-height: 1.85;
+  font-size: 16px;
+}
+#reportStatus { text-align: center; margin: 70px auto; color: var(--fade) }
+#reportArticle > .number { font-weight: 500; font-size: 12px }
+#reportKind { font-weight: 700; color: var(--green); letter-spacing: .12em }
+#reportArticle > h2 { font-size: clamp(23px, 2.25vw, 31px); margin: 22px 0 10px }
+#reportByline {
+  text-align: center;
+  color: var(--fade);
+  border-bottom: 3px double var(--rule);
+  padding-bottom: 22px;
+  font-size: 13px;
+}
+#reportSummary { margin: 24px 0; padding: 14px 20px; background: #edf1e9; border-left: 3px solid var(--green) }
+#reportSummary h3 { font-size: 14px; color: var(--green) }
+#reportSummary p { white-space: pre-wrap; font-size: 15px }
+#reportBody { margin-top: 24px }
+#reportBody :is(h1,h2,h3,h4,h5,h6) {
+  display: block;
+  text-align: left;
+  font-weight: 650;
+  line-height: 1.45;
+  letter-spacing: 0;
+  margin: 1.55em 0 .55em;
+}
+#reportBody h1 { font-size: 24px }
+#reportBody h2 { font-size: 21px }
+#reportBody h3 { font-size: 18px }
+#reportBody > :first-child { margin-top: 0 }
+#reportBody p { margin: .8em 0 }
+#reportBody a { color: var(--green); text-underline-offset: 3px }
+#reportBody :is(ol, ul) { padding-left: 1.5em }
+#reportBody li + li { margin-top: .22em }
+#reportBody blockquote {
+  margin: 20px 0;
+  padding-left: 16px;
+  color: #49594b;
+  border-left: 3px solid #d9c486;
+}
+#reportBody hr { margin: 2em 0; border: 0; border-top: 1px dashed var(--rule) }
+#reportBody :is(table, pre, .math-scroll) { display: block; overflow-x: auto; margin: 20px 0 }
+#reportBody table { border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums }
+#reportBody :is(td, th) { padding: 7px 13px; border: 1px solid #dcdacf; white-space: nowrap }
+#reportBody th { background: #f3f0e7 }
+#reportBody code, #reportBody pre { background: #f3f0e7; border-radius: 4px; font: 14px/1.65 var(--mono) }
+#reportBody code { padding: 2px 5px }
+#reportBody pre { padding: 16px; text-align: left }
+#reportBody pre code { padding: 0 }
+#reportBody .math-scroll { padding-block: 8px }
+#reportBody figure { margin: 20px 0; padding: 16px; background: white; text-align: center; border: 1px solid #e8e6dd }
+#reportBody summary { cursor: pointer; font-size: 13px; color: var(--green) }
+#reportBody img { display: block; max-width: 100%; margin: 16px auto }
+#reportBody img[role="button"] { cursor: zoom-in }
+#reportZoom { width: 95vw }
+#zoomCaption { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+#zoomPan { background: white; cursor: zoom-out; display: flex }
+#zoomPan img { flex: none; margin: auto }
+#zoomPan:not(.original) img { width: 100%; height: 100%; object-fit: contain }
+@media (max-width: 800px) {
+  #reportIndex { display: none }
+  #reportArticle { padding: 22px 18px 46px }
+  :is(#report, #reportZoom) .controls { gap: 6px }
+}

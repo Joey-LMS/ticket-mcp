@@ -1,5 +1,5 @@
 //! Notes keep their original on-disk format. A rename starts or cancels expiry.
-mod render;
+pub(crate) mod render;
 #[cfg(test)]
 mod tests;
 
@@ -24,7 +24,7 @@ const IMAGE_LIMIT: usize = 4 * 1024 * 1024;
 const STALE: &str = "便签已更改，请重新打开";
 static LOCK: Mutex<()> = Mutex::new(());
 static NAME: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^[\pL\pN_-]{1,90}\.(?:png|jpg|jpeg|webp)$").unwrap());
+    LazyLock::new(|| Regex::new(r"^[\pL\pN_-]{1,90}\.(?:png|jpg|jpeg|webp|gif)$").unwrap());
 static AUTHOR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[\pL\pM\pN\pP\pS ]+$").unwrap());
 
 pub enum Download {
@@ -39,14 +39,14 @@ fn note_error(err: Error) -> Error {
     }
 }
 
-fn require(ok: bool, msg: &str) -> Result<()> {
+pub(crate) fn require(ok: bool, msg: &str) -> Result<()> {
     if !ok {
         return Err(Error::invalid(msg));
     }
     Ok(())
 }
 
-fn private_dir(dir: &Path) -> Result<()> {
+pub(crate) fn private_dir(dir: &Path) -> Result<()> {
     require(!dir.is_symlink(), "不支持链接")?;
     let mut create = fs::DirBuilder::new();
     #[cfg(unix)]
@@ -169,7 +169,7 @@ fn info(dir: &Path) -> Result<Value> {
     }))
 }
 
-fn picture(bytes: &[u8]) -> Result<&'static str> {
+pub(crate) fn picture(bytes: &[u8]) -> Result<&'static str> {
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         Ok("image/png")
     } else if bytes.starts_with(b"\xff\xd8\xff") {
@@ -181,7 +181,7 @@ fn picture(bytes: &[u8]) -> Result<&'static str> {
     }
 }
 
-fn asset(dir: &Path, name: &str) -> Result<PathBuf> {
+pub(crate) fn asset(dir: &Path, name: &str) -> Result<PathBuf> {
     require(NAME.is_match(name), "附件名称有误")?;
     let assets = dir.join("assets");
     let path = assets.join(name);
@@ -385,21 +385,30 @@ pub fn post(root: &Path, msg: &Value) -> Result<Value> {
 }
 
 fn export(dir: &Path, note: &Value) -> Result<Download> {
+    archive(
+        dir,
+        render::markdown(note).files,
+        format!("note-{}.zip", note["id"].as_str().unwrap()),
+    )
+}
+
+pub(crate) fn archive(
+    dir: &Path,
+    files: std::collections::BTreeSet<String>,
+    filename: String,
+) -> Result<Download> {
     let mut archive = ZipWriter::new(tempfile::tempfile()?);
     let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
     archive.start_file("index.md", opts)?;
     io::copy(&mut File::open(dir.join("index.md"))?, &mut archive)?;
-    for name in render::markdown(note).files {
+    for name in files {
         let path = asset(dir, &name["assets/".len()..])?;
         archive.start_file(name, opts)?;
         io::copy(&mut File::open(path)?, &mut archive)?;
     }
     let mut file = archive.finish()?;
     file.rewind()?;
-    Ok(Download::Zip(
-        format!("note-{}.zip", note["id"].as_str().unwrap()),
-        file,
-    ))
+    Ok(Download::Zip(filename, file))
 }
 
 pub fn get(root: &Path, path: &str, q: &Value) -> Result<Download> {

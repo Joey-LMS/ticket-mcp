@@ -45,7 +45,8 @@ pub async fn export(db: &MySqlPool, id: u32, version: Option<u32>) -> Result<(Va
         .await
         .map_err(|_| Error::invalid("正在导出其他工单，请稍后再试"))?
         .map_err(|_| Error::internal())?;
-    let row = tickets::get(db, id).await?;
+    let mut row = tickets::get(db, id).await?;
+    crate::reports::present(&mut row)?;
     let current = crate::number(&row["version"])?;
     if version.is_some_and(|v| v != current) {
         return Err(Error::invalid("工单已更新，请重新导出"));

@@ -32,7 +32,7 @@ fn validate(name: &str, a: &Value) -> Result<()> {
 
 pub async fn invoke(app: &App, name: &str, args: Value, preview: bool) -> Result<Value> {
     if name.starts_with("ticket_") || name == "archive" {
-        return tickets::invoke(&app.pool, name, &args, preview).await;
+        return tickets::invoke(app, name, args, preview).await;
     }
     let root = app.root.clone();
     let command = name.to_owned();
@@ -106,7 +106,7 @@ mod tests {
             .iter()
             .map(|t| t["name"].as_str().unwrap())
             .collect::<std::collections::BTreeSet<_>>();
-        assert_eq!(names.len(), 22);
+        assert_eq!(names.len(), 27);
         assert!(!names.contains("archive"));
         assert!(!names.contains("todo_archive"));
         assert!(validate("ticket_get", &json!({})).is_err());

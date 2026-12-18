@@ -1,7 +1,7 @@
 use crate::{
     Error, Result,
     notes::{self, Download},
-    png, rpc,
+    png, reports, rpc,
 };
 use axum::{
     Json, Router,
@@ -29,6 +29,7 @@ pub fn router(pool: MySqlPool, root: PathBuf) -> Router {
         .route("/mcp", post(write))
         .route("/notes-api", post(write))
         .route("/todos-api", post(write))
+        .route("/tickets-api", post(write))
         .fallback(get(read))
         .layer(GlobalConcurrencyLimitLayer::new(6))
         .layer(middleware::from_fn(guard))
@@ -54,7 +55,12 @@ fn allowed(req: &Request) -> bool {
     {
         return false;
     }
-    if req.method() == Method::POST && matches!(req.uri().path(), "/notes-api" | "/todos-api") {
+    if req.method() == Method::POST
+        && matches!(
+            req.uri().path(),
+            "/notes-api" | "/todos-api" | "/tickets-api"
+        )
+    {
         return single("origin").is_some_and(|s| s == format!("http://{host}"));
     }
     !headers.contains_key("origin")
@@ -106,8 +112,11 @@ async fn write(State(app): State<App>, req: Request) -> Result<Response> {
     if !as_json(req.headers()) {
         return Ok(empty(Status::BAD_REQUEST));
     }
-    let limit = if path == "/todos-api" {
+    let limit = if path == "/todos-api" || path == "/tickets-api" {
         131072
+    } else if path == "/mcp" {
+        // Allow the report text and one 4 MiB batch of Base64 images together.
+        8 * 1024 * 1024
     } else {
         6 * 1024 * 1024
     };
@@ -127,6 +136,9 @@ async fn write(State(app): State<App>, req: Request) -> Result<Response> {
     }
     match path.as_str() {
         "/notes-api" => Ok(Json(rpc::invoke(&app, "notes-api", msg, false).await?).into_response()),
+        "/tickets-api" => {
+            Ok(Json(rpc::board(&app, "ticket_mark", msg, false).await?).into_response())
+        }
         "/todos-api" => {
             let name = match msg.as_object_mut().unwrap().remove("action") {
                 Some(action) if action == "delete" => "todo_delete",
@@ -165,11 +177,15 @@ fn static_file(path: &str) -> Option<Response> {
     Some(match path {
         "/" | "/todos" => asset!("index.html", "text/html"),
         "/notes" => asset!("notes.html", "text/html"),
+        "/receipt-icon.svg" => asset!("receipt-icon.svg", "image/svg+xml"),
         "/notes-icon.svg" => asset!("notes-icon.svg", "image/svg+xml"),
         "/notes.css" => asset!("notes.css", "text/css"),
         "/style.css" => asset!("style.css", "text/css"),
         "/app.js" => asset!("app.js", "text/javascript"),
+        "/marks.js" => asset!("marks.js", "text/javascript"),
         "/receipt.js" => asset!("receipt.js", "text/javascript"),
+        "/report.js" => asset!("report.js", "text/javascript"),
+        "/report.css" => asset!("report.css", "text/css"),
         "/todos.js" => asset!("todos.js", "text/javascript"),
         "/notes.js" => asset!("notes.js", "text/javascript"),
         _ => return None,
@@ -201,10 +217,13 @@ async fn read(
     }
     q.retain(|_, v| !v.is_empty());
     let mut args = json!(q);
-    if path.starts_with("/notes/") {
-        let name = path.to_owned();
-        let result =
-            tokio::task::spawn_blocking(move || notes::get(&app.root, &name, &args)).await?;
+    if path.starts_with("/notes/") || path.starts_with("/reports/") {
+        let result = if path.starts_with("/reports/") {
+            reports::download(&app, path, args).await
+        } else {
+            let name = path.to_owned();
+            tokio::task::spawn_blocking(move || notes::get(&app.root, &name, &args)).await?
+        };
         return Ok(match result {
             Ok(Download::Data(mime, body)) => {
                 ([(header::CONTENT_TYPE, mime)], body).into_response()
@@ -223,6 +242,7 @@ async fn read(
             .ok_or_else(|| Error::invalid("编号或版本无效"))
     };
     let data = match path {
+        "/api/report" => reports::read(&app, id("id")?, "view", json!({})).await?,
         "/api/archive" => rpc::invoke(&app, "archive", json!({}), false).await?,
         "/api/todos/archive" => {
             rpc::invoke(
@@ -250,6 +270,12 @@ async fn read(
             rpc::board(&app, name, json!({"id":id("id")?}), false).await?
         }
         "/api/tickets" | "/api/todos/tickets" => {
+            if let Some(flag) = q.get("starred") {
+                args["starred"] = flag
+                    .parse::<bool>()
+                    .map_err(|_| Error::invalid("星标筛选须为 true 或 false"))?
+                    .into();
+            }
             let name = if path == "/api/tickets" {
                 "ticket_list"
             } else {

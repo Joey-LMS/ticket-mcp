@@ -77,7 +77,43 @@ header {
   background: #153f37;
 }
 header .wrap {
+  display: grid;
+  grid-template-columns: 1fr auto 140px;
+  gap: 20px;
   height: 62px;
+  white-space: nowrap;
+}
+header .wrap > :last-child {
+  justify-self: end;
+}
+.sections {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+  border: 1px solid #ffffff20;
+  border-radius: 10px;
+  padding: 3px;
+  background: #0e312b;
+}
+.sections a {
+  padding: 6px 18px;
+  border-radius: 7px;
+  color: #e5eee5;
+  font-weight: 550;
+  text-align: center;
+  text-decoration: none;
+}
+.sections a:hover {
+  background: #ffffff14;
+}
+.sections a[aria-current] {
+  background: #fff4d6;
+  color: #153f37;
+  font-weight: 650;
+}
+.sections a:focus-visible {
+  outline: 2px solid #ffdf95;
+  outline-offset: 1px;
 }
 h1 {
   font-size: 21px;
@@ -260,7 +296,8 @@ h2 span {
   height: 112px;
 }
 .compact h2,
-.compact .headline {
+.compact .headline,
+.compact .conclusion p {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -352,6 +389,36 @@ h2 span {
   color: var(--fade);
   font-size: 11px;
 }
+.conclusion {
+  border-top: 1px dashed var(--rule);
+  padding: 10px 0;
+}
+.conclusion h3 {
+  color: var(--green);
+  font-size: 1em;
+  margin-bottom: 3px;
+}
+.full .conclusion p {
+  white-space: pre-wrap;
+  line-height: 1.65;
+}
+.compact .conclusion {
+  padding: 7px 0;
+  font-size: 12.5px;
+}
+.report-link {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px 0;
+  color: var(--green);
+  font-size: 13px;
+  text-decoration: none;
+}
+.total + .report-link { border-top: 1px dashed var(--rule) }
+.conclusion + .report-link { padding-top: 0 }
+.report-link span { font: 11px var(--mono); color: var(--fade) }
+.report-link:hover b { text-decoration: underline; text-underline-offset: 3px }
 .barcode {
   height: 24px;
   width: 72%;
@@ -608,9 +675,6 @@ body:has(dialog[open]) {
   text-decoration: line-through;
 }
 
-.sections { display:flex; gap:20px; margin:0 12px 0 auto; white-space:nowrap }
-.sections a { color:#ffdf95; text-decoration:none }
-.sections a:hover { text-decoration:underline }
 .primary, button.primary:hover:not(:disabled) {
   background:var(--green); color:white; padding:8px 15px; border-radius:8px;
   white-space:nowrap; text-decoration:none;
@@ -664,13 +728,103 @@ body:has(dialog[open]) {
   .todos .filters label { flex:1 }
   #createTodo { grid-column:2 }
 }
+@media (max-width: 700px) {
+  header .wrap { gap: 8px; grid-template-columns: 1fr auto 130px }
+  .sections a { padding-inline: 10px }
+  #live { letter-spacing: 0 }
+  header h1 span { display: none }
+}
 @media (max-width:640px) {
-  .sections { gap:12px; margin-right:0 }
-  #live { font-size:0 }
-  #live:before { margin:0 }
-  h1 span { display:none }
   .todos .tools { gap:10px 5px }
-  .todos nav { gap:1px }
+  .todos #tabs { gap:1px }
   .todos nav button { padding:0 5px; white-space:nowrap; font-size:12px }
   .filters { width:100% }
+}
+@media (max-width:460px) {
+  header .wrap { grid-template-columns: 1fr auto; height: auto; padding: 10px 0 }
+  header h1 { min-height: 36px }
+  .sections { grid-row: 2; grid-column: 1 / -1 }
+}
+
+/* Personal marks on the ticket and its receipt. */
+#onlyStars, .receipt-number, .star {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+.receipt-number { gap: 5px; vertical-align: middle }
+.star {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  margin: -5px -5px -5px 0;
+  color: #8d8878;
+  border-radius: 50%;
+}
+.star[aria-pressed=true], .marked, .star:hover:not(:disabled) { color: #a06108 }
+.star:hover:not(:disabled) { background: #f8ebcc }
+#onlyStars {
+  margin-left: 6px;
+  gap: 5px;
+  border: 1px solid #c7bfaa;
+  background: #fff9ed99;
+}
+#onlyStars[aria-pressed=true] { background: #ffebbe; border-color: #d0a452; color: #744400 }
+:is(.star, #onlyStars)[aria-pressed=true] svg { fill: #efaf32; stroke: #995e06 }
+#onlyStars:hover:not(:disabled) { border-color: #b9872a; color: #744400; text-decoration: none }
+.supplement {
+  width: 100%;
+  text-align: left;
+  padding: 12px 0;
+  color: var(--green);
+  font-size: 13px;
+  font-weight: 600;
+  border-top: 1px dashed var(--rule);
+}
+#annotate {
+  width: min(92vw, 480px);
+  padding: 24px;
+  border-radius: 12px;
+  background: #fffbf2;
+  overflow: auto;
+}
+.conclusion .supplement {
+  width: auto;
+  flex: none;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 2px 0;
+  border: none;
+}
+#annotationForm { display: grid; gap: 12px }
+#annotationTitle { font-size: 18px }
+#cancelAnnotation { font-size: 22px }
+#annotationTicket { font: 13px/1.6 var(--mono); overflow-wrap: anywhere; color: var(--fade) }
+#conclusionText {
+  display: block;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #c9c6b9;
+  border-radius: 7px;
+  color: var(--ink);
+  background: white;
+  resize: vertical;
+  font: 15px/1.7 -apple-system, "PingFang SC", sans-serif;
+}
+#conclusionText:focus { outline: 2px solid var(--green); outline-offset: 1px }
+.annotation-hint { font-size: 12px; color: var(--fade) }
+#annotationCount { white-space: nowrap; font-variant-numeric: tabular-nums }
+#annotationError, .mark-error { color: #a53323; font-size: 13px }
+#annotationError:empty { display: none }
+.annotation-actions { justify-content: flex-end; padding-top: 14px; border-top: 1px dashed var(--rule) }
+@media (max-width: 1060px) {
+  body:not(.todos) .tools:has(#onlyStars) { flex-wrap: wrap }
+  #tabs:has(#onlyStars) { flex-shrink: 0 }
+}
+@media (max-width: 554px) {
+  #tabs:has(#onlyStars) { gap: 2px }
+  #tabs:has(#onlyStars) button { white-space: nowrap; padding: 0 5px; font-size: 12px }
+  #onlyStars { gap: 2px; margin-left: 0 }
+  #onlyStars svg { width: 14px }
 }

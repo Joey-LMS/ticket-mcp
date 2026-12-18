@@ -1,19 +1,23 @@
 //! MySQL tickets. Each mutation and its event share a transaction and row lock.
-use crate::{Error, Result, number, text};
+use crate::{Error, Result, http::App, number, reports, text};
 use chrono::{NaiveDate, NaiveDateTime};
 use serde_json::{Value, json};
 use sqlx::{MySql, MySqlConnection, MySqlPool, QueryBuilder, Row, mysql::MySqlRow};
 
-// Cancellation is terminal. The event for the current version holds its reason.
+// The latest event projects the marks and terminal metadata for this version.
+// Old or imported tickets without an event are unstarred by default.
 const SOURCE: &str = "agent_tickets t LEFT JOIN agent_ticket_events e
     ON e.ticket_id=t.id AND e.version=t.version";
 const CANCEL: &str = "JSON_UNQUOTE(JSON_EXTRACT(e.change_data,'$.cancel_reason'))";
+const CONCLUSION: &str = "JSON_UNQUOTE(JSON_EXTRACT(e.change_data,'$.conclusion'))";
+const STARRED: &str = "COALESCE(JSON_UNQUOTE(JSON_EXTRACT(e.change_data,'$.starred')),'false')";
 const PRIORITY: [&str; 5] = ["blocked", "doing", "todo", "done", "cancelled"];
 
 fn select() -> String {
     format!(
         "SELECT t.id,t.agent,t.title,t.archive_day,t.created_at,t.updated_at,t.version,
-        t.items,t.delivery,t.legacy,{CANCEL} AS cancel_reason FROM {SOURCE}"
+        t.items,t.delivery,t.legacy,{CANCEL} AS cancel_reason,{CONCLUSION} AS conclusion,
+        {STARRED} AS starred,JSON_EXTRACT(e.change_data,'$.report') AS report FROM {SOURCE}"
     )
 }
 
@@ -72,11 +76,18 @@ fn decode(r: MySqlRow) -> Result<Value> {
         "archive_day":r.try_get::<NaiveDate,_>("archive_day")?.to_string(),
         "created_at":timestamp("created_at")?, "updated_at":timestamp("updated_at")?,
         "version":r.try_get::<u32,_>("version")?,
+        "starred": r.try_get_unchecked::<&str,_>("starred")? == "true",
         "delivery":r.try_get::<Option<&str>,_>("delivery")?,
         // MySQL may report a binary collation for JSON_UNQUOTE; its payload is UTF-8.
         "cancel_reason":r.try_get_unchecked::<Option<&str>,_>("cancel_reason")?,
         "url":crate::url(&format!("/?ticket={id}"))
     });
+    if let Some(conclusion) = r.try_get_unchecked::<Option<&str>, _>("conclusion")? {
+        row["conclusion"] = conclusion.into();
+    }
+    if let Some(meta) = r.try_get::<Option<Value>, _>("report")? {
+        row["report"] = meta;
+    }
     row["items"] = r.try_get("items")?;
     row["legacy"] = r
         .try_get::<Option<Value>, _>("legacy")?
@@ -112,9 +123,11 @@ async fn detail(db: &mut MySqlConnection, id: u32) -> Result<Value> {
     let mut events = Vec::with_capacity(records.len());
     for record in records {
         let mut data: Value = record.try_get("change_data")?;
-        if !data.is_object() {
-            return Err(Error::internal());
-        }
+        // The full conclusion is already present on the receipt.
+        let fields = data.as_object_mut().ok_or_else(Error::internal)?;
+        fields.remove("conclusion");
+        fields.remove("report");
+        fields.remove("starred");
         data["at"] = record
             .try_get::<NaiveDateTime, _>("at_time")?
             .to_string()
@@ -167,13 +180,63 @@ async fn create(db: &mut MySqlConnection, args: &Value) -> Result<Value> {
     .await
 }
 
+fn check_version(row: &Value, a: &Value) -> Result<()> {
+    if row["version"] != number(&a["version"])? {
+        return Err(Error::invalid("版本已更新，请先读取工单"));
+    }
+    Ok(())
+}
+
+fn conclusion(v: &Value) -> Result<Value> {
+    text(v, 1600)
+        .map(Value::String)
+        .map_err(|_| Error::invalid("结论须为 1 到 1600 个字符的文本，无结论时省略此项"))
+}
+
+// Local reader actions never reopen a ticket or change the author's work.
+fn mark(row: &Value, a: &Value) -> Result<Option<Value>> {
+    check_version(row, a)?;
+    if a.get("starred").is_none() && a.get("conclusion").is_none() {
+        return Err(Error::invalid("请选择星标状态或补写结论"));
+    }
+    let mut log = json!({"action":"小票标注"});
+    let mut actions = Vec::new();
+    if let Some(value) = a.get("conclusion") {
+        let new = conclusion(value)?;
+        if new != row["conclusion"] {
+            actions.push(if row.get("conclusion").is_some() {
+                "编辑结论"
+            } else {
+                "补写结论"
+            });
+            log["conclusion"] = new;
+        }
+    }
+    if let Some(value) = a.get("starred") {
+        let starred = value
+            .as_bool()
+            .ok_or_else(|| Error::invalid("星标状态须为布尔值"))?;
+        if starred != row["starred"] {
+            actions.push(if starred {
+                "设为星标"
+            } else {
+                "取消星标"
+            });
+        }
+        log["starred"] = value.clone();
+    }
+    if actions.is_empty() {
+        return Ok(None);
+    }
+    log["note"] = actions.join(" · ").into();
+    Ok(Some(log))
+}
+
 fn apply(row: &mut Value, name: &str, a: &Value, day: &str) -> Result<Value> {
     if a["agent"] != row["agent"] {
         return Err(Error::invalid("请使用工单所属 Agent"));
     }
-    if row["version"] != number(&a["version"])? {
-        return Err(Error::invalid("版本已更新，请先读取工单"));
-    }
+    check_version(row, a)?;
     if nonempty(&row["delivery"]).is_some() {
         return Err(Error::invalid("已交付，不能继续修改"));
     }
@@ -217,39 +280,86 @@ fn apply(row: &mut Value, name: &str, a: &Value, day: &str) -> Result<Value> {
             row["archive_day"] = day.into();
             Ok(json!({"action":"整单废弃","note":reason,"cancel_reason":reason}))
         }
+        "ticket_report_write" => Ok(
+            json!({"action":"撰写报告","note":if a["mode"]=="append"{"已追加正文"}else{"已写入正文"}}),
+        ),
+        "ticket_report_discard" => Ok(json!({"action":"移除报告","note":"已丢弃未交付草稿"})),
         "ticket_finish" => {
             if row["done"] != row["total"] {
                 return Err(Error::invalid("尚有未完成事项"));
             }
             let summary = text(&a["summary"], 1600)?;
+            if (row.get("report").is_some() || a.get("report").is_some())
+                && a.get("conclusion").is_none()
+                && row.get("conclusion").is_none()
+            {
+                return Err(Error::invalid(
+                    "交付研究报告时请同时填写 conclusion，概括判断、依据和边界",
+                ));
+            }
+            let mut log = json!({"action":"交付归档","note":summary});
+            if let Some(value) = a.get("conclusion") {
+                log["conclusion"] = conclusion(value)?;
+            }
             row["delivery"] = summary.as_str().into();
             row["archive_day"] = day.into();
-            Ok(json!({"action":"交付归档","note":summary}))
+            Ok(log)
         }
         _ => Err(Error::invalid("未知操作")),
     }
 }
 
-async fn change(db: &mut MySqlConnection, name: &str, args: &Value) -> Result<Value> {
+async fn change(
+    db: &mut MySqlConnection,
+    root: &std::path::Path,
+    name: &str,
+    args: Value,
+) -> Result<(Value, reports::Change)> {
     let id = number(&args["id"])?;
     let mut row = load(db, id, true).await?;
     let now = crate::now();
-    let log = apply(&mut row, name, args, &now[..10])?;
+    let mut log = if name == "ticket_mark" {
+        let Some(log) = mark(&row, &args)? else {
+            return Ok((row, reports::Change::default()));
+        };
+        log
+    } else {
+        apply(&mut row, name, &args, &now[..10])?
+    };
+    // Omitted fields survive unrelated work, including delivery or cancellation.
+    for key in ["starred", "conclusion", "cancel_reason"] {
+        if log.get(key).is_none() && !row[key].is_null() && row[key] != false {
+            log[key] = row[key].clone();
+        }
+    }
     let next = number(&row["version"])?
         .checked_add(1)
         .ok_or_else(Error::internal)?;
-    sqlx::query("UPDATE agent_tickets SET items=?,version=version+1,updated_at=?,archive_day=?,delivery=? WHERE id=?")
-        .bind(&row["items"]).bind(now).bind(row["archive_day"].as_str()).bind(row["delivery"].as_str())
-        .bind(id).execute(&mut *db).await?;
-    event(db, id, next, log).await
+    let changes = reports::prepare(root, &row, name, args, next, &mut log).await?;
+    if name == "ticket_mark" {
+        sqlx::query("UPDATE agent_tickets SET version=version+1 WHERE id=?")
+            .bind(id)
+            .execute(&mut *db)
+            .await?;
+    } else {
+        sqlx::query("UPDATE agent_tickets SET items=?,version=version+1,updated_at=?,archive_day=?,delivery=? WHERE id=?")
+            .bind(&row["items"]).bind(now).bind(row["archive_day"].as_str()).bind(row["delivery"].as_str())
+            .bind(id).execute(&mut *db).await?;
+    }
+    Ok((event(db, id, next, log).await?, changes))
 }
 
 fn entry(mut row: Value, preview: bool) -> Result<Value> {
+    reports::present(&mut row)?;
     let fields = row.as_object_mut().ok_or_else(Error::internal)?;
     let items = fields.remove("items").ok_or_else(Error::internal)?;
     let legacy = fields.remove("legacy").unwrap_or_default();
     let delivery = fields.remove("delivery").unwrap_or_default();
+    let conclusion = fields.remove("conclusion").unwrap_or_default();
     if preview {
+        if let Some(value) = nonempty(&conclusion) {
+            row["conclusion"] = value.chars().take(150).collect::<String>().into();
+        }
         let items = items.as_array().ok_or_else(Error::internal)?;
         // The headline follows the original task order, not the visual priority.
         let note = nonempty(&row["cancel_reason"])
@@ -288,6 +398,15 @@ fn lookup_id(q: &str) -> u64 {
 fn filtered(base: String, a: &Value) -> Result<QueryBuilder<'static, MySql>> {
     let mut q = QueryBuilder::new(base);
     q.push(" WHERE 1=1");
+    if let Some(value) = a.get("starred") {
+        let starred = value
+            .as_bool()
+            .ok_or_else(|| Error::invalid("星标筛选须为布尔值"))?;
+        q.push(" AND ")
+            .push(STARRED)
+            .push("=")
+            .push_bind(if starred { "true" } else { "false" });
+    }
     if !a["day"].is_null() && a["day"] != "" {
         let day = a["day"]
             .as_str()
@@ -365,19 +484,34 @@ async fn archive(db: &mut MySqlConnection) -> Result<Value> {
     Ok(json!({"days":days,"agents":agents}))
 }
 
-pub async fn invoke(pool: &MySqlPool, name: &str, args: &Value, preview: bool) -> Result<Value> {
-    let mut tx = pool.begin().await?;
-    let result = match name {
+pub async fn invoke(app: &App, name: &str, args: Value, preview: bool) -> Result<Value> {
+    if matches!(name, "ticket_report_get" | "ticket_report_export") {
+        return reports::read(app, number(&args["id"])?, name, args).await;
+    }
+    let mut tx = app.pool.begin().await?;
+    let mut changes = reports::Change::default();
+    let mut result = match name {
         "ticket_get" => detail(&mut tx, number(&args["id"])?).await?,
-        "ticket_create" => create(&mut tx, args).await?,
-        "ticket_update" | "ticket_cancel" | "ticket_finish" | "ticket_add" => {
-            change(&mut tx, name, args).await?
+        "ticket_create" => create(&mut tx, &args).await?,
+        "ticket_update"
+        | "ticket_mark"
+        | "ticket_cancel"
+        | "ticket_finish"
+        | "ticket_add"
+        | "ticket_report_write"
+        | "ticket_report_discard" => {
+            let (row, action) = change(&mut tx, &app.root, name, args).await?;
+            changes = action;
+            row
         }
-        "ticket_list" => listing(&mut tx, args, preview).await?,
+        "ticket_list" => listing(&mut tx, &args, preview).await?,
         "archive" => archive(&mut tx).await?,
         _ => return Err(Error::invalid("未知操作")),
     };
+    reports::present(&mut result)?;
+    changes.publish();
     tx.commit().await?;
+    changes.committed().await;
     Ok(result)
 }
 
@@ -475,6 +609,37 @@ mod tests {
         assert!(row["delivery"].is_null());
         assert!(change_item(&mut row, 1, "doing").is_err());
         assert_eq!(entry(row, true)?["headline"], "重复");
+        Ok(())
+    }
+
+    #[test]
+    fn conclusion_only_on_explicit_delivery() -> Result<()> {
+        let mut row = sample();
+        change_item(&mut row, 1, "done")?;
+        change_item(&mut row, 2, "done")?;
+        let mut args = json!({"agent":"demo","version":2,"summary":"已完成对照"});
+        let finish =
+            |row: &mut Value, args: &Value| apply(row, "ticket_finish", args, "2024-02-29");
+        assert!(finish(&mut row.clone(), &args)?.get("conclusion").is_none());
+        for invalid in [
+            Value::Null,
+            json!(1),
+            json!(" \n "),
+            json!("字".repeat(1601)),
+        ] {
+            args["conclusion"] = invalid;
+            assert!(finish(&mut row, &args).is_err());
+            assert!(row["delivery"].is_null());
+        }
+        let finding = "研".repeat(1600);
+        args["conclusion"] = json!(format!(" {finding} "));
+        let event = finish(&mut row, &args)?;
+        assert_eq!(event["conclusion"], finding);
+        assert_eq!(row["delivery"], "已完成对照");
+        assert!(finish(&mut row, &args).is_err());
+        row["conclusion"] = event["conclusion"].clone();
+        assert!(entry(row.clone(), false)?.get("conclusion").is_none());
+        assert_eq!(entry(row, true)?["conclusion"], "研".repeat(150));
         Ok(())
     }
 

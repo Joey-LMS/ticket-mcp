@@ -1,4 +1,8 @@
 const $ = (id) => document.getElementById(id);
+let onlyStars = !isTodo && new URLSearchParams(location.search).get("starred") === "true";
+function boardPath() {
+  return location.pathname + (onlyStars ? "?starred=true" : "");
+}
 let offset = 0,
   statusKey = "",
   rows = [],
@@ -76,7 +80,7 @@ function move(step) {
 $("reader").onclose = () => {
   active = 0;
   detailSeq++;
-  history.replaceState(null, "", location.pathname);
+  history.replaceState(null, "", boardPath());
 };
 $("reader").onclick = (e) => {
   if (e.target === $("reader")) $("reader").close();
@@ -88,14 +92,15 @@ $("reader").onkeydown = (e) => {
   if (e.key === "ArrowLeft") move(-1);
   if (e.key === "ArrowRight") move(1);
 };
-$("link").onclick = async () => {
+async function copyLink(button) {
   try {
     await navigator.clipboard.writeText(location.href);
-    $("link").textContent = "已复制";
+    button.textContent = "已复制";
   } catch {
     prompt("复制工单链接", location.href);
   }
-};
+}
+$("link").onclick = () => copyLink($("link"));
 $("list").onclick = (e) => {
   let b = e.target.closest("[data-open]");
   if (b) openTicket(Number(b.dataset.open));
@@ -103,6 +108,7 @@ $("list").onclick = (e) => {
 async function load() {
   const token = ++version;
   let params = { offset };
+  if (onlyStars) params.starred = true;
   for (let [k, v] of Object.entries({
     agent: $("agent").value,
     day: $("day").value,
@@ -157,7 +163,8 @@ async function load() {
             .map((r) => '<div class="sheet">' + receipt(r) + "</div>")
             .join("") +
           "</section>",
-      ).join("") || (isTodo ? '<div class="empty">暂无符合条件的待办</div>' : '<div class="empty">没有符合条件的小票</div>');
+      ).join("") || (isTodo ? '<div class="empty">暂无符合条件的待办</div>' :
+        onlyStars ? '<div class="empty">没有符合条件的星标小票</div>' : '<div class="empty">没有符合条件的小票</div>');
     if (html !== lastHtml) {
       const pos = new Map();
       for (const shelf of document.querySelectorAll(".shelf")) {
@@ -225,12 +232,13 @@ function filter() {
   load();
 }
 $("tabs").onclick = (e) => {
-  if (e.target.tagName === "BUTTON") {
-    if (isTodo && (statusKey === "trash") !== (e.target.dataset.key === "trash")) {
+  const button = e.target.closest("button[data-key]");
+  if (button) {
+    if (isTodo && (statusKey === "trash") !== (button.dataset.key === "trash")) {
       $("agent").value = $("day").value = $("search").value = "";
     }
-    statusKey = e.target.dataset.key;
-    for (let b of $("tabs").children) b.classList.toggle("on", b === e.target);
+    statusKey = button.dataset.key;
+    for (let b of $("tabs").children) b.classList.toggle("on", b === button);
     filter();
   }
 };
@@ -241,6 +249,11 @@ $("search").oninput = () => {
 $("agent").onchange = $("day").onchange = filter;
 $("reset").onclick = () => {
   for (let id of ["agent", "day", "search"]) $(id).value = "";
+  if (!isTodo && onlyStars) {
+    onlyStars = false;
+    $("onlyStars").setAttribute("aria-pressed", "false");
+    history.replaceState(null, "", boardPath());
+  }
   $("tabs").firstElementChild.click();
 };
 $("pages").onclick = (e) => {
@@ -250,11 +263,10 @@ $("pages").onclick = (e) => {
     window.scrollTo(0, 0);
   }
 };
+document.querySelector(`.sections a[href="${isTodo ? "/todos" : "/"}"]`).setAttribute("aria-current", "page");
 if (isTodo) {
   document.body.classList.add("todos");
   document.title = "票据室 · 待办";
-  $("switch").href = "/";
-  $("switch").textContent = "Agent 工单";
   document.querySelector("h1 span").textContent = "TO-DO";
   $("tabs").innerHTML = '<button class="on" data-key="">全部</button><button data-key="active">未完成</button><button data-key="done">已完成</button><button data-key="trash">回收站</button>';
   $("createTodo").hidden = false;

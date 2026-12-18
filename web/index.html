@@ -3,32 +3,23 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="icon" href="/receipt-icon.svg" type="image/svg+xml" />
     <title>票据室 · 交付档案</title>
     <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/report.css" />
   </head>
   <body>
     <header>
       <div class="wrap row">
         <h1>
-          <svg
-            width="34"
-            height="34"
-            viewBox="0 0 36 36"
-            fill="none"
-            aria-hidden="true"
-          >
-            <path
-              fill="#ffdf95"
-              d="M7 3l4 3 4-3 3 3 4-3 4 3 3-3v30l-4-3-4 3-3-3-4 3-4-3-3 3Z"
-            />
-            <path
-              stroke="#153f37"
-              stroke-width="2"
-              d="M12 12h12m-12 5h12m-12 6h7"
-            /></svg
-          >票据室 <span>DELIVERY LOG</span>
+          <img src="/receipt-icon.svg" alt="" width="34" height="34" />票据室 <span>DELIVERY LOG</span>
         </h1>
-        <div class="sections"><a id="switch" href="/todos">待办</a><a href="/notes">便签 ↗</a></div><span id="live" role="status">正在同步</span>
+        <nav class="sections" aria-label="模块">
+          <a href="/notes">便签</a>
+          <a href="/todos">待办</a>
+          <a href="/">工单</a>
+        </nav>
+        <span id="live" role="status">正在同步</span>
       </div>
     </header>
     <main class="wrap">
@@ -38,6 +29,7 @@
           ><button data-key="active">未交付</button
           ><button data-key="delivered">已交付</button
           ><button data-key="cancelled">已废弃</button>
+          <button id="onlyStars" type="button" aria-pressed="false" title="只看星标，可与状态和搜索组合">星标</button>
         </nav>
         <button id="createTodo" hidden>新建待办</button>
         <div class="row filters">
@@ -78,6 +70,54 @@
       </div>
       <div id="scroll"><div id="paper"></div></div>
     </dialog>
+    <dialog id="report" aria-label="研究报告">
+      <div class="row controls">
+        <button id="reportBack">← 返回小票</button>
+        <button id="reportLink">复制链接</button>
+        <a id="reportZip" download hidden>下载 ZIP</a>
+        <button id="reportClose" aria-label="关闭研究报告">×</button>
+      </div>
+      <div class="report-paper">
+        <aside id="reportIndex" aria-label="报告目录" hidden>
+          <strong>目录</strong>
+          <div id="reportOutline"></div>
+        </aside>
+        <div id="reportScroll" tabindex="0" autofocus>
+          <p id="reportStatus" role="status"></p>
+          <article id="reportArticle" hidden>
+            <div class="number row"><span id="reportSerial"></span><span id="reportKind"></span><time id="reportDay"></time></div>
+            <h2><span id="reportTitle"></span></h2>
+            <p id="reportByline"></p>
+            <section id="reportSummary" hidden><h3>结论</h3><p></p></section>
+            <div id="reportBody"></div>
+          </article>
+        </div>
+      </div>
+    </dialog>
+    <dialog id="reportZoom" aria-label="查看大图">
+      <div class="row controls">
+        <span id="zoomCaption"></span>
+        <button id="zoomScale">原始尺寸</button>
+        <button id="zoomClose" aria-label="关闭大图">×</button>
+      </div>
+      <div id="zoomPan" tabindex="0" autofocus><img alt="" /></div>
+    </dialog>
+    <dialog id="annotate" aria-labelledby="annotationTitle">
+      <form id="annotationForm">
+        <div class="row"><h2 id="annotationTitle">补写结论</h2><button type="button" id="cancelAnnotation" aria-label="关闭">×</button></div>
+        <p id="annotationTicket"></p>
+        <textarea id="conclusionText" aria-label="工单结论" rows="7" autofocus required placeholder="写下本轮判断、关键依据和适用边界…"></textarea>
+        <div class="row annotation-hint">
+          <span>保存结论不改变工单进度和交付记录。</span>
+          <span id="annotationCount"></span>
+        </div>
+        <p role="alert" id="annotationError"></p>
+        <div class="row annotation-actions">
+          <button type="submit" id="saveConclusion">保存结论</button>
+          <button type="submit" class="primary" id="saveStar">保存并标星</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="editor" aria-labelledby="editTitle">
       <form id="todoForm">
         <div class="row"><h2 id="editTitle">新建待办</h2><button type="button" id="dismiss" aria-label="关闭">×</button></div>
@@ -90,6 +130,8 @@
     </dialog>
     <script src="/receipt.js"></script>
     <script src="/app.js"></script>
+    <script src="/marks.js"></script>
+    <script src="/report.js"></script>
     <script src="/todos.js"></script>
   </body>
 </html>

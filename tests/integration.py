@@ -20,6 +20,8 @@ from pathlib import Path
 from threading import Barrier
 
 from extra import check_extra
+from marks import check_marks, check_saved_mark
+from reports import check_reports, check_saved_report
 
 ROOT = Path(__file__).resolve().parents[1]
 BINARY = ROOT / "target" / "release" / ("ticket-mcp.exe" if os.name == "nt" else "ticket-mcp")
@@ -190,10 +192,21 @@ class Client:
 
 def check_protocol(api):
     assert api.rpc("initialize", protocolVersion="2025-06-18")["serverInfo"]["name"] == "ticket"
-    tools = {t["name"] for t in api.rpc("tools/list")["tools"]}
+    tools = {t["name"]: t["inputSchema"] for t in api.rpc("tools/list")["tools"]}
+    assert len(tools) == 27
+    assert set(tools["ticket_mark"]["properties"]) == {"id", "version", "starred", "conclusion"}
+    assert set(tools["ticket_mark"]["required"]) == {"id", "version"}
+    assert tools["ticket_list"]["properties"]["starred"]["type"] == "boolean"
+    finish = tools["ticket_finish"]
+    assert "conclusion" not in finish["required"]
+    assert finish["properties"]["conclusion"]["maxLength"] == 1600
+    assert "report" in finish["properties"] and "report" not in finish["required"]
     assert {t for t in tools if t.startswith("ticket_")} == {
         "ticket_" + name
-        for name in ("create", "get", "list", "update", "add", "finish", "cancel", "export")
+        for name in (
+            "create", "get", "list", "update", "add", "finish", "cancel", "export", "mark",
+            "report_write", "report_get", "report_discard", "report_export",
+        )
     }
     for headers in (
         {"Origin": "https://example.invalid"},
@@ -255,6 +268,8 @@ def check_transactions(api, sql):
         api.reject("update", **key, version=4, task=task, state=state, note="invalid")
     assert update(4, 1, "done")["done"] == 1
     delivered = api.call("finish", **key, version=5, summary="已交付")
+    assert "conclusion" not in delivered
+    assert "report" not in delivered
     assert (
         delivered["state"] == "delivered"
         and delivered["archive_day"] == delivered["updated_at"][:10]
@@ -273,6 +288,39 @@ def check_transactions(api, sql):
     assert not api.call("list", status="active")["rows"]
     assert api.call("list", status="delivered")["rows"][0]["id"] == ticket
     return result
+
+
+def check_conclusion(api, sql):
+    row = api.call("create", agent="demo", title="窗口对照", tasks=["核对样本"])
+    key = {"id": row["id"], "agent": row["agent"]}
+    ticket = row["id"]
+    summary = "已核对相同区间内的两组样本。"
+    finding = "短窗口的结果更稳定，长窗口仍需要补充样本。\n边界 < 5% & 仅供对照。" + "例🌱" * 60
+    api.reject("finish", **key, version=1, summary=summary, conclusion=finding)
+    api.call("update", **key, version=1, task=1, state="done", note="已复算")
+    before = api.call("get", id=ticket)
+    for invalid in (None, False, 42, "  \n", "结" * 1601):
+        api.reject("finish", **key, version=2, summary=summary, conclusion=invalid)
+    assert api.call("get", id=ticket) == before
+
+    # The conclusion and the summary must commit together or neither can survive.
+    sql(f"INSERT INTO agent_ticket_events VALUES ({ticket},3,NOW(),JSON_OBJECT())")
+    api.reject("finish", **key, version=2, summary=summary, conclusion=finding)
+    sql(f"DELETE FROM agent_ticket_events WHERE ticket_id={ticket} AND version=3")
+    assert api.call("get", id=ticket) == before
+    delivered = api.call("finish", **key, version=2, summary=summary, conclusion=" " + finding + " ")
+    assert delivered["delivery"] == summary and delivered["conclusion"] == finding
+    api.reject("finish", **key, version=3, summary="改写", conclusion="已锁定")
+    detail = api.call("get", id=ticket)
+    assert detail == api.get(f"/api/detail?id={ticket}")
+    assert detail["conclusion"] == finding and detail["delivery"] == summary
+    assert "report" not in detail
+    assert detail["events"][0]["note"] == summary
+    assert "conclusion" not in detail["events"][0]
+    preview = api.get(f"/api/tickets?query=TK-{ticket:04}")["rows"][0]
+    assert preview["headline"] == summary and preview["conclusion"] == finding[:150]
+    assert "conclusion" not in api.call("list", query=f"TK-{ticket:04}")["rows"][0]
+    return detail
 
 
 def check_legacy(api, sql):
@@ -301,10 +349,14 @@ def check_legacy(api, sql):
     second = api.get("/api/tickets?agent=archive&offset=25")
     assert len(second["rows"]) == 1
     old = second["rows"][0]
+    detail = api.call("get", id=old["id"])
+    assert "conclusion" not in old and "conclusion" not in detail
+    assert "report" not in old and "report" not in detail
     assert old["id"] < first["rows"][-1]["id"]
     assert old["metrics"] == {"items": 1} and old["headline"] == "Imported"
     assert old["created_at"] is None and old["updated_at"] is None
-    assert api.call("get", id=old["id"])["events"][0]["action"] == "历史迁入"
+    assert detail["events"][0]["action"] == "历史迁入"
+    return detail
 
 
 def check_png(api, row):
@@ -334,20 +386,29 @@ def main():
         raise SystemExit("Assertions are required")
     if not BINARY.is_file():
         raise SystemExit("Run cargo build --release --locked first")
-    with (
-        tempfile.TemporaryDirectory() as tmp,
-        database(Path(tmp)) as (config, sql),
-        service(config) as port,
-    ):
-        api = Client(port)
-        check_protocol(api)
-        row = check_transactions(api, sql)
-        check_legacy(api, sql)
-        if args.png:
-            check_png(api, row)
-        check_extra(api.url)
+    with tempfile.TemporaryDirectory() as tmp, database(Path(tmp)) as (config, sql):
+        with service(config) as port:
+            api = Client(port)
+            check_protocol(api)
+            row = check_transactions(api, sql)
+            research = check_conclusion(api, sql)
+            legacy = check_legacy(api, sql)
+            report = check_reports(api, sql)
+            if args.png:
+                check_png(api, row)
+                check_png(api, research)
+                check_png(api, report)
+            marked = check_marks(api, sql, legacy, report)
+            if args.png:
+                check_png(api, marked)
+            check_extra(api.url)
+        with service(config) as port:
+            api = Client(port)
+            check_saved_report(api, report["id"])
+            check_saved_mark(api, marked)
     print(
-        "PASS · ticket HTTP/MCP, concurrency, rollback, archive, pagination, legacy, access guards"
+        "PASS · ticket HTTP/MCP, marks, conclusions, reports, restart, concurrency, rollback, "
+        "archive, pagination, legacy, access guards"
     )
     print("PNG · " + ("PASS" if args.png else "not run (use --png)"))
 
