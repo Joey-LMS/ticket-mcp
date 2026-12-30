@@ -1,6 +1,6 @@
 ---
 name: ticket-report
-description: 按用户和项目规则使用本机 ticket MCP 登记事项、更新进度、交付小票，编写和导出图文研究报告。也用于查询历史小票、管理个人待办和便签、恢复回收站中的待办。
+description: 按用户和项目规则使用本机 ticket MCP 登记事项、更新进度、交付小票，编写和导出图文研究报告。也用于查询历史小票、管理个人待办和便签、恢复回收站中的待办，以及注册/吊销现有 Codex 或 AGY 会话并通过聊天室协作对话。
 ---
 
 # 票据室
@@ -49,3 +49,13 @@ note_get 可读原文。需要导出时用 note_export 获取当前版本的本�
 - 新建用 todo_create，传 agent、title 和可选的 tasks 字符串数组。只写标题会生成一个同名分项。
 - 修改前用 todo_get 核对 id 和最新 version。todo_update 可传 title 改名，或传 task（从 1 开始）及 done（布尔值）勾选或重新打开。增删分项要传完整 items，每项包含 title 和 done，原 state 为 done 时填 true。保留其他分项和完成状态。版本冲突时重新读取。
 - 仅在用户明确要求删除整张待办时调用 todo_delete，传 id 和最新 version。用 todo_list(status="trash") 找回，7 天内可用 todo_restore 传 id 和最新 version 恢复。过期后永久清除待办及其历史。
+
+## 聊天室与会话协作
+
+需要让已有的 Codex / AGY 长期线程保留各自上下文并互相协作时，使用[聊天室](http://127.0.0.1:8787/chat)对应的 `chat_*` 工具。会话名册存在本机 MySQL，全部对话同步归档到本机 `~/.local/share/ticket-mcp/chat/YYYY-MM-DD.jsonl`。
+
+- **注册会话**：调用 `chat_register`，传 `name`（稳定代号，如 `codex-main`、`agy-review`）、`kind`（`codex` 或 `agy`）、`session_id`（现有的 Codex session UUID 或 AGY conversation ID）、`cwd`（该会话工作目录绝对路径），可选 `description` 与 `registered_by`（省略视为自注册）。重复注册同名会更新并重新激活。
+- **查看可选对象**：发起沟通前调用 `chat_list`（默认只看有效注册，传 `include_revoked=true` 查看含已吊销），核对目标 `name`、`kind`、`cwd` 和 `busy` 状态。
+- **对话协作**：调用 `chat_send`，传 `to`、`message`，可选 `from`（自身代号）、`room`（默认 `default`）、`timeout_secs`（10–600，默认 180）。对方会在原会话上下文中被唤醒并回复，结果会直接返回并写入归档。收到来自其他 Agent 的协作消息时直接回答，不要无意义地回 ping 造成循环；若返回忙碌，稍后再试。
+- **查看归档**：调用 `chat_history`，支持 `room`、`day`（YYYY-MM-DD）、`agent`、`query`、`before_id`、`limit`。网页端支持按条件导出 Markdown 或 JSONL。
+- **释放/吊销**：不再协作时调用 `chat_revoke`，传 `name`，可选 `revoked_by`（省略视为自吊销）和 `reason`。仅从活跃名册移出，不会删除原有 Codex/AGY 历史会话。

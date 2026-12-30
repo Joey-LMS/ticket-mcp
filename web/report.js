@@ -63,6 +63,11 @@ if (!isTodo) {
       wrapper.append(math);
     }
     for (const link of body.querySelectorAll("a")) {
+      const href = link.getAttribute("href") || "";
+      if (!/^(https?:|mailto:|\/|\?|#)/i.test(href)) {
+        link.replaceWith(document.createTextNode(link.textContent));
+        continue;
+      }
       link.target = "_blank";
       link.rel = "noopener noreferrer";
     }

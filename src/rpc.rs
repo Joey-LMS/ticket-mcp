@@ -1,5 +1,5 @@
 //! Stateless JSON-RPC over Streamable HTTP. The board shares these commands.
-use crate::{Error, Result, http::App, notes, number, png, tickets, todos};
+use crate::{Error, Result, chat, http::App, notes, number, png, tickets, todos};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
 use std::sync::LazyLock;
@@ -33,6 +33,9 @@ fn validate(name: &str, a: &Value) -> Result<()> {
 pub async fn invoke(app: &App, name: &str, args: Value, preview: bool) -> Result<Value> {
     if name.starts_with("ticket_") || name == "archive" {
         return tickets::invoke(app, name, args, preview).await;
+    }
+    if name.starts_with("chat_") {
+        return chat::invoke(app, name, args).await;
     }
     let root = app.root.clone();
     let command = name.to_owned();
@@ -106,7 +109,7 @@ mod tests {
             .iter()
             .map(|t| t["name"].as_str().unwrap())
             .collect::<std::collections::BTreeSet<_>>();
-        assert_eq!(names.len(), 27);
+        assert_eq!(names.len(), 32);
         assert!(!names.contains("archive"));
         assert!(!names.contains("todo_archive"));
         assert!(validate("ticket_get", &json!({})).is_err());

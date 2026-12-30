@@ -81,6 +81,7 @@ $("reader").onclose = () => {
   active = 0;
   detailSeq++;
   history.replaceState(null, "", boardPath());
+  if (!document.hidden) load();
 };
 $("reader").onclick = (e) => {
   if (e.target === $("reader")) $("reader").close();
@@ -279,9 +280,18 @@ const linked = Number(new URLSearchParams(location.search).get(linkKey));
 load().then(() => {
   if (linked) openTicket(linked);
 });
-setInterval(() => {
-  if (!document.hidden) load();
-}, 6000);
-document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) load();
-});
+function overlayOpen() {
+  return Boolean(document.querySelector("dialog[open]"));
+}
+function syncBoard() {
+  if (!document.hidden && !overlayOpen()) load();
+}
+setInterval(syncBoard, 6000);
+document.addEventListener("visibilitychange", syncBoard);
+document.addEventListener(
+  "close",
+  (event) => {
+    if (event.target instanceof HTMLDialogElement) syncBoard();
+  },
+  true,
+);

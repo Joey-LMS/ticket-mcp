@@ -55,6 +55,52 @@ struct Credentials {
     password: String,
 }
 
+fn from_env() -> Result<Option<(String, Credentials)>> {
+    let get = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+    let host_env = get("TICKET_MYSQL_HOST");
+    let port_env = get("TICKET_MYSQL_PORT");
+    let user_env = get("TICKET_MYSQL_USER");
+    let db_env = get("TICKET_MYSQL_DATABASE");
+    let pass_env = get("TICKET_MYSQL_PASSWORD");
+
+    if host_env.is_none()
+        && port_env.is_none()
+        && user_env.is_none()
+        && db_env.is_none()
+        && pass_env.is_none()
+    {
+        return Ok(None);
+    }
+    let host = host_env.unwrap_or_else(|| "127.0.0.1".to_owned());
+    let port = match port_env {
+        Some(raw) => raw
+            .trim()
+            .parse::<u16>()
+            .ok()
+            .filter(|p| *p > 0)
+            .ok_or_else(|| Error::invalid("TICKET_MYSQL_PORT 端口无效"))?,
+        None => 3306,
+    };
+    let user = user_env
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| Error::invalid("使用环境变量时必须设置 TICKET_MYSQL_USER"))?;
+    let database = db_env
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| Error::invalid("使用环境变量时必须设置 TICKET_MYSQL_DATABASE"))?;
+    let password = pass_env.ok_or_else(|| Error::invalid("使用环境变量时必须设置 TICKET_MYSQL_PASSWORD"))?;
+    Ok(Some((
+        host.trim().to_owned(),
+        Credentials {
+            user,
+            database,
+            port,
+            password,
+        },
+    )))
+}
+
 fn prompt(s: &str) -> Result<String> {
     print!("{s} ");
     io::stdout().flush()?;
@@ -106,51 +152,58 @@ fn save(path: &Path, c: &Credentials) -> Result<()> {
 }
 
 pub async fn database(config: Option<PathBuf>, action: Action) -> Result<MySqlPool> {
-    let file = match config {
-        Some(path) => path,
-        None => default_path()?,
-    };
-    let exists = file.try_exists()?;
-    if !exists && action != Action::Init {
-        return Err(Error::invalid("缺少连接配置，请先运行 ticket-mcp init"));
-    }
-    let dir = file
-        .parent()
-        .ok_or_else(|| Error::invalid("配置路径无效"))?;
-    if !exists {
-        let mut opts = fs::DirBuilder::new();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::DirBuilderExt;
-            opts.mode(0o700);
-        }
-        opts.recursive(true).create(dir)?;
-    }
-    let canonical = dir.canonicalize()?;
-    for ancestor in canonical.ancestors() {
-        if ancestor.join(".git").exists()
-            || (ancestor.join("Cargo.toml").is_file() && ancestor.join("schema.sql").is_file())
-        {
-            return Err(Error::invalid("连接配置必须存放在项目外"));
-        }
-    }
-    if file.is_symlink() || (exists && !file.is_file()) {
-        return Err(Error::invalid("连接配置必须是普通文件"));
-    }
-    let c = if exists {
-        read_config(&file)?
+    let (host, c, file_to_save) = if let Some((env_host, env_creds)) = from_env()? {
+        (env_host, env_creds, None)
     } else {
-        configure()?
+        let file = match config {
+            Some(path) => path,
+            None => default_path()?,
+        };
+        let exists = file.try_exists()?;
+        if !exists && action != Action::Init {
+            return Err(Error::invalid("缺少连接配置，请先运行 ticket-mcp init 或设置 TICKET_MYSQL_* 环境变量"));
+        }
+        let dir = file
+            .parent()
+            .ok_or_else(|| Error::invalid("配置路径无效"))?;
+        if !exists {
+            let mut opts = fs::DirBuilder::new();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::DirBuilderExt;
+                opts.mode(0o700);
+            }
+            opts.recursive(true).create(dir)?;
+        }
+        let canonical = dir.canonicalize()?;
+        for ancestor in canonical.ancestors() {
+            if ancestor.join(".git").exists()
+                || (ancestor.join("Cargo.toml").is_file() && ancestor.join("schema.sql").is_file())
+            {
+                return Err(Error::invalid("连接配置必须存放在项目外"));
+            }
+        }
+        if file.is_symlink() || (exists && !file.is_file()) {
+            return Err(Error::invalid("连接配置必须是普通文件"));
+        }
+        let c = if exists {
+            read_config(&file)?
+        } else {
+            configure()?
+        };
+        let save_target = (!exists).then_some(file);
+        ("127.0.0.1".to_owned(), c, save_target)
     };
     if c.user.trim().is_empty()
         || c.database.trim().is_empty()
         || c.port == 0
         || c.password.is_empty()
+        || host.is_empty()
     {
         return Err(Error::invalid("请填写完整连接信息"));
     }
     let opts = MySqlConnectOptions::new()
-        .host("127.0.0.1")
+        .host(&host)
         .port(c.port)
         .database(&c.database)
         .username(&c.user)
@@ -172,13 +225,15 @@ pub async fn database(config: Option<PathBuf>, action: Action) -> Result<MySqlPo
     for sql in [
         "SELECT id,agent,title,archive_day,created_at,updated_at,version,items,delivery,legacy,source_key FROM agent_tickets LIMIT 0",
         "SELECT ticket_id,version,at_time,change_data FROM agent_ticket_events LIMIT 0",
+        "SELECT name,kind,session_id,cwd,description,registered_by,status,created_at,updated_at,revoked_at,revoked_by FROM agent_sessions LIMIT 0",
+        "SELECT id,room,sender,recipient,body,kind,status,session_ref,duration_ms,archive_day,created_at FROM agent_messages LIMIT 0",
     ] {
         sqlx::query(sql)
             .execute(&pool)
             .await
-            .map_err(|_| Error::invalid("工单表未就绪，请检查表结构和查询权限"))?;
+            .map_err(|_| Error::invalid("数据库表未就绪，请先运行 ticket-mcp init 补建新表，已有记录保留"))?;
     }
-    if !exists {
+    if let Some(file) = file_to_save {
         save(&file, &c)?;
     }
     Ok(pool)

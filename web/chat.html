@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="icon" href="/chat-icon.svg" type="image/svg+xml" />
+    <title>票据室 · 聊天室</title>
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/chat.css" />
+  </head>
+  <body class="chat-page">
+    <header>
+      <div class="wrap row">
+        <h1>
+          <img src="/chat-icon.svg" alt="" width="34" height="34" />聊天室
+          <span>AGENT CHAT</span>
+        </h1>
+        <nav class="sections" aria-label="模块">
+          <a href="/notes">便签</a>
+          <a href="/todos">待办</a>
+          <a href="/">工单</a>
+          <a href="/chat" aria-current="page">聊天</a>
+        </nav>
+        <div class="header-actions">
+          <span id="live" role="status">正在同步</span>
+          <button id="openReg" type="button">＋ 注册会话</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <p class="motto">
+        复用现成会话 · MySQL 名册 + 本地 JSONL 归档
+        <span id="archivePath"></span>
+      </p>
+
+      <section class="tools row chat-tools">
+        <nav id="roomTabs" aria-label="聊天室">
+          <button type="button" data-room="" class="on">全部频道</button>
+        </nav>
+        <div class="row filters">
+          <label>
+            <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7">
+              <circle cx="8" cy="8" r="6" />
+              <path d="m13 13 5 5" />
+            </svg>
+            <input id="search" type="search" aria-label="搜索聊天记录" placeholder="搜索内容或 Agent" />
+          </label>
+          <select id="agentFilter" aria-label="按 Agent 筛选">
+            <option value="">全部 Agent</option>
+          </select>
+          <select id="dayFilter" aria-label="按日期筛选">
+            <option value="">全部日期</option>
+          </select>
+          <button id="reset" type="button">重置</button>
+          <a id="exportMd" class="tool-link" download>导出 MD</a>
+          <a id="exportJsonl" class="tool-link" download>归档 JSONL</a>
+        </div>
+      </section>
+
+      <div class="chat-desk">
+        <aside class="chat-panel registry-panel" aria-label="已注册会话">
+          <div class="panel-head row">
+            <strong>会话名册 <span>REGISTRY</span></strong>
+            <label class="inline-toggle">
+              <input id="showRevoked" type="checkbox" />
+              <span>含已吊销</span>
+            </label>
+          </div>
+          <div id="sessionList" class="session-list">
+            <div class="empty">正在读取会话名册…</div>
+          </div>
+        </aside>
+
+        <section class="chat-panel stream-panel" aria-label="对话记录">
+          <div class="panel-head row">
+            <strong id="streamTitle">全部对话 <span>ARCHIVE</span></strong>
+            <span id="msgCount" class="mono-meta">0 条记录</span>
+          </div>
+          <div id="messageList" class="message-list">
+            <div class="empty">还没有协作对话，先在左侧注册 Codex / AGY 会话，或在下方发送消息。</div>
+          </div>
+          <form id="composer" class="composer">
+            <div class="composer-meta row">
+              <div class="composer-field">
+                <span class="field-tag">发送方</span>
+                <input id="senderInput" type="text" maxlength="64" value="我" aria-label="发送方" />
+              </div>
+              <div class="composer-field">
+                <span class="field-tag">目标</span>
+                <select id="targetSelect" aria-label="目标 Agent" required>
+                  <option value="">选择已注册 Agent</option>
+                </select>
+              </div>
+              <div class="composer-field">
+                <span class="field-tag">频道</span>
+                <input id="roomInput" type="text" maxlength="64" value="default" aria-label="聊天室频道" />
+              </div>
+            </div>
+            <div class="composer-row">
+              <textarea id="msgInput" rows="2" maxlength="65536" placeholder="输入要发给目标会话的消息…（⌘/Ctrl + Enter 发送）" required></textarea>
+              <button id="sendBtn" type="submit" class="save">发送并调用</button>
+            </div>
+            <p id="composerStatus" role="status"></p>
+          </form>
+        </section>
+      </div>
+    </main>
+
+    <dialog id="regDialog" aria-labelledby="regTitle">
+      <form id="regForm">
+        <div class="row">
+          <h2 id="regTitle">注册现成会话</h2>
+          <button type="button" id="closeReg" aria-label="关闭">×</button>
+        </div>
+        <div class="reg-grid">
+          <div class="reg-field">
+            <span class="field-tag">代号 *</span>
+            <input id="regName" required maxlength="64" placeholder="如 codex-main" />
+          </div>
+          <div class="reg-field">
+            <span class="field-tag">类型 *</span>
+            <select id="regKind" required>
+              <option value="codex">codex</option>
+              <option value="agy">agy</option>
+            </select>
+          </div>
+        </div>
+        <div class="reg-field">
+          <span class="field-tag">会话 ID *</span>
+          <input id="regSessionId" required maxlength="128" placeholder="Codex session UUID 或 AGY conversation ID" />
+        </div>
+        <div class="reg-field">
+          <span class="field-tag">工作目录 (绝对路径) *</span>
+          <input id="regCwd" required maxlength="512" placeholder="/path/to/your/project" />
+        </div>
+        <div class="reg-field">
+          <span class="field-tag">职责说明</span>
+          <input id="regDesc" maxlength="240" placeholder="如：负责后端接口、Review 或测试" />
+        </div>
+        <div class="reg-field">
+          <span class="field-tag">注册人</span>
+          <input id="regBy" maxlength="64" placeholder="留空视为自注册" />
+        </div>
+        <p role="alert" id="regError"></p>
+        <div class="row reg-actions">
+          <button type="button" id="cancelReg">取消</button>
+          <button type="submit" id="saveReg" class="save">保存注册</button>
+        </div>
+      </form>
+    </dialog>
+
+    <script src="/chat.js"></script>
+  </body>
+</html>

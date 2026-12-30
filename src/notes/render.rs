@@ -44,6 +44,120 @@ fn safe_link(url: &str) -> bool {
     }
 }
 
+fn local_file_link(url: &str) -> bool {
+    let url = url.trim();
+    if url.is_empty() || url.starts_with(['/', '?', '#']) || !safe_link(url) {
+        return false;
+    }
+    !url.contains(':')
+}
+
+pub(crate) fn snippet(markdown: &str) -> String {
+    static FENCE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)```.*?```").unwrap());
+    static IMAGE: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"!\[([^\]]*)\]\([^)]*\)").unwrap());
+    static LINK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[([^\]]+)\]\([^)]*\)").unwrap());
+    let text = FENCE.replace_all(markdown, " ");
+    let text = IMAGE.replace_all(&text, "$1");
+    let text = LINK.replace_all(&text, "$1");
+    let text = text
+        .replace(['|', '#', '*', '`', '>', '_'], " ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    text.chars().take(85).collect()
+}
+
+pub(crate) fn image_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") && bytes.len() >= 24 {
+        let width = u32::from_be_bytes(bytes[16..20].try_into().ok()?);
+        let height = u32::from_be_bytes(bytes[20..24].try_into().ok()?);
+        return (width > 0 && height > 0).then_some((width, height));
+    }
+    if (bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a")) && bytes.len() >= 10 {
+        let width = u16::from_le_bytes(bytes[6..8].try_into().ok()?) as u32;
+        let height = u16::from_le_bytes(bytes[8..10].try_into().ok()?) as u32;
+        return (width > 0 && height > 0).then_some((width, height));
+    }
+    if bytes.starts_with(b"\xff\xd8\xff") {
+        return jpeg_size(bytes);
+    }
+    if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
+        return webp_size(bytes);
+    }
+    None
+}
+
+fn jpeg_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    let mut i = 2;
+    while i + 9 < bytes.len() {
+        if bytes[i] != 0xff {
+            return None;
+        }
+        let marker = bytes[i + 1];
+        if marker == 0xd8 || marker == 0xd9 || (0xd0..=0xd7).contains(&marker) {
+            i += 2;
+            continue;
+        }
+        let len = u16::from_be_bytes(bytes.get(i + 2..i + 4)?.try_into().ok()?) as usize;
+        if matches!(marker, 0xc0..=0xc3 | 0xc5..=0xc7 | 0xc9..=0xcb | 0xcd..=0xcf) {
+            let height = u16::from_be_bytes(bytes.get(i + 5..i + 7)?.try_into().ok()?) as u32;
+            let width = u16::from_be_bytes(bytes.get(i + 7..i + 9)?.try_into().ok()?) as u32;
+            return (width > 0 && height > 0).then_some((width, height));
+        }
+        if len < 2 {
+            return None;
+        }
+        i += 2 + len;
+    }
+    None
+}
+
+fn webp_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    match bytes.get(12..16)? {
+        b"VP8X" if bytes.len() >= 30 => {
+            let width = 1 + u32::from_le_bytes([bytes[24], bytes[25], bytes[26], 0]);
+            let height = 1 + u32::from_le_bytes([bytes[27], bytes[28], bytes[29], 0]);
+            Some((width, height))
+        }
+        b"VP8L" if bytes.len() >= 25 && bytes[20] == 0x2f => {
+            let bits = u32::from_le_bytes(bytes[21..25].try_into().ok()?);
+            Some(((bits & 0x3fff) + 1, ((bits >> 14) & 0x3fff) + 1))
+        }
+        b"VP8 " if bytes.len() >= 30 => {
+            let width = u16::from_le_bytes(bytes[26..28].try_into().ok()?) as u32 & 0x3fff;
+            let height = u16::from_le_bytes(bytes[28..30].try_into().ok()?) as u32 & 0x3fff;
+            (width > 0 && height > 0).then_some((width, height))
+        }
+        _ => None,
+    }
+}
+
+pub(crate) fn sized_html(html: &str, mut load: impl FnMut(&str) -> Option<Vec<u8>>) -> String {
+    static IMG: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"<img loading="lazy" alt="([^"]*)" src="([^"]+)">"#).unwrap()
+    });
+    IMG.replace_all(html, |caps: &regex::Captures| {
+        let src = &caps[2];
+        let name = src
+            .split("name=")
+            .nth(1)
+            .map(|name| percent_decode_str(name).decode_utf8_lossy());
+        if let Some(name) = name
+            && let Some(bytes) = load(name.as_ref())
+            && let Some((width, height)) = image_size(&bytes)
+        {
+            format!(
+                r#"<img loading="lazy" alt="{}" src="{src}" width="{width}" height="{height}">"#,
+                &caps[1]
+            )
+        } else {
+            caps[0].to_string()
+        }
+    })
+    .into_owned()
+}
+
 // Consume image labels (including nested markup) and fenced source as plain text.
 fn plain<'a>(events: &mut impl Iterator<Item = Event<'a>>, end: TagEnd) -> String {
     let mut text = String::new();
@@ -123,67 +237,85 @@ fn render(markdown: &str, id: &str, version: &str, is_report: bool) -> Rendered 
     }
     let mut result = Rendered::default();
     let mut parser = Parser::new_ext(markdown, options);
+    let mut drop_link = 0usize;
     // Only markup generated here or by the CommonMark renderer reaches the viewer.
     let events = std::iter::from_fn(|| {
-        Some(match parser.next()? {
-            Event::Html(s) | Event::InlineHtml(s) => Event::Text(s),
-            Event::InlineMath(s) => math(&s, MathDisplay::Inline),
-            Event::DisplayMath(s) => math(&s, MathDisplay::Block),
-            Event::Start(Tag::Link {
-                link_type,
-                dest_url,
-                title,
-                id,
-            }) if !safe_link(&dest_url) => Event::Start(Tag::Link {
-                link_type,
-                dest_url: "#".into(),
-                title,
-                id,
-            }),
-            Event::Start(Tag::Image { dest_url, .. }) => {
-                let mut label = parser.by_ref().inspect(|event| {
-                    if matches!(event, Event::Start(Tag::Image { .. })) {
-                        result.invalid_images = true;
-                    }
-                });
-                let alt = escape(&plain(&mut label, TagEnd::Image));
-                let decoded = percent_decode_str(&dest_url).decode_utf8_lossy();
-                let image = if let Some(name) = decoded
-                    .strip_prefix("assets/")
-                    .filter(|name| NAME.is_match(name))
-                {
-                    result.files.insert(decoded.to_string());
-                    let src = if is_report {
-                        format!("/reports/image?id={id}&amp;v={version}&amp;name={name}")
-                    } else {
-                        format!("/notes/image?id={id}&amp;name={name}")
-                    };
-                    format!(r#"<img loading="lazy" alt="{alt}" src="{src}">"#)
-                } else {
-                    result.invalid_images = true;
-                    format!("〔未加载图片 {alt}〕")
-                };
-                Event::InlineHtml(image.into())
+        loop {
+            let event = parser.next()?;
+            if drop_link > 0 {
+                match event {
+                    Event::Start(Tag::Link { .. }) => drop_link += 1,
+                    Event::End(TagEnd::Link) => drop_link -= 1,
+                    other => return Some(other),
+                }
+                continue;
             }
-            Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(lang)))
-                if matches!(
-                    lang.trim().to_ascii_lowercase().as_str(),
-                    "plantuml" | "puml"
-                ) =>
+            if let Event::Start(Tag::Link { dest_url, .. }) = &event
+                && local_file_link(dest_url)
             {
-                let n = result.diagrams.len();
-                let code = plain(&mut parser, TagEnd::CodeBlock);
-                let escaped = escape(&code);
-                result.diagrams.push(code);
-                let src = if is_report {
-                    format!("/reports/diagram?id={id}&amp;v={version}&amp;n={n}")
-                } else {
-                    format!("/notes/diagram?id={id}&amp;n={n}&amp;v={version}")
-                };
-                Event::Html(format!(r#"<figure><img loading="lazy" src="{src}" alt="流程图渲染失败，请检查源码"><details><summary>PlantUML 源码</summary><pre>{escaped}</pre></details></figure>"#).into())
+                drop_link = 1;
+                continue;
             }
-            event => event,
-        })
+            return Some(match event {
+                Event::Html(s) | Event::InlineHtml(s) => Event::Text(s),
+                Event::InlineMath(s) => math(&s, MathDisplay::Inline),
+                Event::DisplayMath(s) => math(&s, MathDisplay::Block),
+                Event::Start(Tag::Link {
+                    link_type,
+                    dest_url,
+                    title,
+                    id,
+                }) if !safe_link(&dest_url) => Event::Start(Tag::Link {
+                    link_type,
+                    dest_url: "#".into(),
+                    title,
+                    id,
+                }),
+                Event::Start(Tag::Image { dest_url, .. }) => {
+                    let mut label = parser.by_ref().inspect(|event| {
+                        if matches!(event, Event::Start(Tag::Image { .. })) {
+                            result.invalid_images = true;
+                        }
+                    });
+                    let alt = escape(&plain(&mut label, TagEnd::Image));
+                    let decoded = percent_decode_str(&dest_url).decode_utf8_lossy();
+                    let image = if let Some(name) = decoded
+                        .strip_prefix("assets/")
+                        .filter(|name| NAME.is_match(name))
+                    {
+                        result.files.insert(decoded.to_string());
+                        let src = if is_report {
+                            format!("/reports/image?id={id}&amp;v={version}&amp;name={name}")
+                        } else {
+                            format!("/notes/image?id={id}&amp;name={name}")
+                        };
+                        format!(r#"<img loading="lazy" alt="{alt}" src="{src}">"#)
+                    } else {
+                        result.invalid_images = true;
+                        format!("〔未加载图片 {alt}〕")
+                    };
+                    Event::InlineHtml(image.into())
+                }
+                Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(lang)))
+                    if matches!(
+                        lang.trim().to_ascii_lowercase().as_str(),
+                        "plantuml" | "puml"
+                    ) =>
+                {
+                    let n = result.diagrams.len();
+                    let code = plain(&mut parser, TagEnd::CodeBlock);
+                    let escaped = escape(&code);
+                    result.diagrams.push(code);
+                    let src = if is_report {
+                        format!("/reports/diagram?id={id}&amp;v={version}&amp;n={n}")
+                    } else {
+                        format!("/notes/diagram?id={id}&amp;n={n}&amp;v={version}")
+                    };
+                    Event::Html(format!(r#"<figure><img loading="lazy" src="{src}" alt="流程图渲染失败，请检查源码"><details><summary>PlantUML 源码</summary><pre>{escaped}</pre></details></figure>"#).into())
+                }
+                event => event,
+            });
+        }
     });
     html::push_html(&mut result.html, events);
     result
@@ -361,4 +493,37 @@ $\text{<img src=x>}$ [x](javascript:foo)
         let formula = format!("$${excessive}x$$");
         assert!(report(&formula, 1, 1).html.contains(&formula));
     }
+}
+
+#[cfg(test)]
+#[test]
+fn snippet_plain_text_and_local_links() {
+    assert_eq!(snippet("Straße"), "Straße");
+    assert_eq!(snippet(&"字".repeat(90)), "字".repeat(85));
+    let text = snippet("| 指标 | 它真正回答的问题 |\n|---|---|\n| IC | 线性关系 |");
+    assert!(!text.contains('|'));
+    assert!(text.contains("指标"));
+    let rendered = markdown(&serde_json::json!({
+        "id":"a", "version":"1.",
+        "markdown":"请看[保留的网络研究](因子/H1.md)和[报告](/?report=179)。"
+    }));
+    assert!(rendered.html.contains("保留的网络研究"));
+    assert!(!rendered.html.contains("因子/H1.md"));
+    assert!(rendered.html.contains("href=\"/?report=179\""));
+}
+
+#[cfg(test)]
+#[test]
+fn reads_png_header_size() {
+    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+    png.extend_from_slice(&[0, 0, 0, 13]);
+    png.extend_from_slice(b"IHDR");
+    png.extend_from_slice(&1843u32.to_be_bytes());
+    png.extend_from_slice(&1123u32.to_be_bytes());
+    assert_eq!(image_size(&png), Some((1843, 1123)));
+    let html = sized_html(
+        r#"<p><img loading="lazy" alt="图" src="/reports/image?id=1&amp;v=1&amp;name=capital.png"></p>"#,
+        |_| Some(png.clone()),
+    );
+    assert!(html.contains(r#"width="1843" height="1123""#));
 }

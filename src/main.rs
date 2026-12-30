@@ -1,3 +1,4 @@
+mod chat;
 mod config;
 mod http;
 mod notes;
@@ -115,16 +116,16 @@ async fn janitor(root: PathBuf) {
 
 async fn run() -> Result<()> {
     let args = config::Options::parse();
-    let listener = TcpListener::bind(("127.0.0.1", args.port))
-        .await
-        .map_err(|_| Error::invalid("无法监听本机端口，请确认占用情况"))?;
-    let port = listener.local_addr()?.port();
-    PORT.set(port).unwrap();
     let pool = config::database(args.config, args.action).await?;
     if args.action == config::Action::Init {
         println!("工单表已就绪，已有记录保留。");
         return Ok(());
     }
+    let listener = TcpListener::bind(("127.0.0.1", args.port))
+        .await
+        .map_err(|_| Error::invalid("无法监听本机端口，请确认占用情况"))?;
+    let port = listener.local_addr()?.port();
+    PORT.set(port).unwrap();
     let root = args
         .data_dir
         .unwrap_or(config::home()?.join(".local/share/ticket-mcp"));
@@ -136,6 +137,7 @@ async fn run() -> Result<()> {
         .unwrap();
     todos::init(&root)?;
     notes::init(&root)?;
+    chat::init(&root)?;
     tokio::spawn(janitor(root.clone()));
     println!("Ticket MCP {} · {}", env!("CARGO_PKG_VERSION"), url("/"));
     axum::serve(listener, http::router(pool, root))

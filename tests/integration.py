@@ -19,6 +19,7 @@ from http.client import HTTPConnection
 from pathlib import Path
 from threading import Barrier
 
+from chat import check_chat
 from extra import check_extra
 from marks import check_marks, check_saved_mark
 from reports import check_reports, check_saved_report
@@ -193,7 +194,7 @@ class Client:
 def check_protocol(api):
     assert api.rpc("initialize", protocolVersion="2025-06-18")["serverInfo"]["name"] == "ticket"
     tools = {t["name"]: t["inputSchema"] for t in api.rpc("tools/list")["tools"]}
-    assert len(tools) == 27
+    assert len(tools) == 32
     assert set(tools["ticket_mark"]["properties"]) == {"id", "version", "starred", "conclusion"}
     assert set(tools["ticket_mark"]["required"]) == {"id", "version"}
     assert tools["ticket_list"]["properties"]["starred"]["type"] == "boolean"
@@ -402,6 +403,7 @@ def main():
             if args.png:
                 check_png(api, marked)
             check_extra(api.url)
+            check_chat(api.url, config.parent / "data")
         with service(config) as port:
             api = Client(port)
             check_saved_report(api, report["id"])

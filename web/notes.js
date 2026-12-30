@@ -26,6 +26,19 @@ function part(parent, tag, cls, value) {
   parent.append(item);
   return item;
 }
+function plainSnippet(text) {
+  return (text || "")
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\|/g, " ")
+    .replace(/[#>*_`~-]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+function localHref(href) {
+  return href && !/^(https?:|mailto:|\/|\?|#)/i.test(href);
+}
 function draw() {
   const list = $("#list");
   list.replaceChildren();
@@ -73,14 +86,7 @@ function draw() {
         summary,
         "p",
         "",
-        r.snippet
-          .replace(/^#{1,6} .*$/gm, "")
-          .trim()
-          .split(/\n\s*\n/)[0]
-          .replace(/```[\s\S]*/g, "")
-          .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-          .replace(/[#*>_`]/g, "")
-          .trim() || "打开便签查看完整内容",
+        plainSnippet(r.snippet) || "打开便签查看完整内容",
       );
       const button = part(card, "button", "more");
       button.setAttribute("aria-label", "阅读 " + r.title);
@@ -129,6 +135,11 @@ viewer.oncancel = (e) => {
 viewer.onclick = (e) => {
   if (e.target === viewer) closeNote();
 };
+viewer.onkeydown = (e) => {
+  if (editing || e.target.closest("input, textarea")) return;
+  if (e.key === "ArrowLeft") move(-1);
+  if (e.key === "ArrowRight") move(1);
+};
 $("#reset").onclick = () => tab(false);
 async function refresh(more = false) {
   const n = ++seq,
@@ -163,6 +174,12 @@ function show() {
       ? "归档满 7 天后，正文与所有附件将自动永久删除。"
       : "点击右上角「新便签」，支持 Markdown、图片和 PlantUML。";
   else {
+    const heading = $("#body").querySelector("h1");
+    if (heading && heading.textContent.trim() === current.title.trim()) heading.hidden = true;
+    for (const link of $("#body").querySelectorAll("a")) {
+      if (localHref(link.getAttribute("href") || ""))
+        link.replaceWith(document.createTextNode(link.textContent));
+    }
     $("#date").textContent =
       (current.agent || "未署名") + " · " + fmt(current.updated);
     $("#edit").hidden = !!current.expires;

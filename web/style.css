@@ -88,7 +88,7 @@ header .wrap > :last-child {
 }
 .sections {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 2px;
   border: 1px solid #ffffff20;
   border-radius: 10px;
@@ -96,7 +96,7 @@ header .wrap > :last-child {
   background: #0e312b;
 }
 .sections a {
-  padding: 6px 18px;
+  padding: 6px 14px;
   border-radius: 7px;
   color: #e5eee5;
   font-weight: 550;
@@ -292,9 +292,6 @@ h2 span {
   font-weight: 550;
   color: #465449;
 }
-.compact .intro {
-  height: 112px;
-}
 .compact h2,
 .compact .headline,
 .compact .conclusion p {
@@ -472,6 +469,7 @@ dialog::backdrop {
   background: #162821ad;
   backdrop-filter: blur(4px);
 }
+html:has(dialog[open]),
 body:has(dialog[open]) {
   overflow: hidden;
 }
@@ -707,6 +705,12 @@ body:has(dialog[open]) {
 .todos .single .tick { font-size:17px; font-weight:650; gap:11px }
 .todos .single .tick span { white-space:normal; overflow-wrap:anywhere }
 .todos .single .mark { width:17px; height:17px; line-height:17px; margin-top:5px }
+.todos .compact .task span {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
 .todos .compact .more { padding:7px 0 12px }
 .todos .compact .barcode { height:15px; margin-top:8px }
 .todo-actions { padding:12px 0; color:var(--green); font-weight:600 }
@@ -827,4 +831,39 @@ body:has(dialog[open]) {
   #tabs:has(#onlyStars) button { white-space: nowrap; padding: 0 5px; font-size: 12px }
   #onlyStars { gap: 2px; margin-left: 0 }
   #onlyStars svg { width: 14px }
+}
+
+/* Reading dialogs keep the receipt teeth without masking a tall page. */
+dialog#reader #paper .ticket,
+dialog#viewer .ticket.wide {
+  mask: none;
+}
+dialog#reader #paper .ticket::before,
+dialog#reader #paper .ticket::after,
+dialog#viewer .ticket.wide::before,
+dialog#viewer .ticket.wide::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 6px;
+  pointer-events: none;
+}
+dialog#reader #paper .ticket::before,
+dialog#viewer .ticket.wide::before {
+  top: 0;
+  background: conic-gradient(from 135deg at 50% 0, #fffbf2 90deg, transparent 0) 0 0 / 10px 6px repeat-x;
+}
+dialog#reader #paper .ticket::after,
+dialog#viewer .ticket.wide::after {
+  bottom: 0;
+  background: conic-gradient(from -45deg at 50% 100%, #fffbf2 90deg, transparent 0) 0 100% / 10px 6px repeat-x;
+}
+@media (prefers-reduced-motion: reduce) {
+  #list .sheet {
+    transition: none;
+  }
+  #list .sheet:hover {
+    transform: none;
+  }
 }

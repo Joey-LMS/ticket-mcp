@@ -1,5 +1,5 @@
 use crate::{
-    Error, Result,
+    Error, Result, chat,
     notes::{self, Download},
     png, reports, rpc,
 };
@@ -27,11 +27,12 @@ pub struct App {
 pub fn router(pool: MySqlPool, root: PathBuf) -> Router {
     Router::new()
         .route("/mcp", post(write))
+        .route("/chat-api", post(write))
         .route("/notes-api", post(write))
         .route("/todos-api", post(write))
         .route("/tickets-api", post(write))
         .fallback(get(read))
-        .layer(GlobalConcurrencyLimitLayer::new(6))
+        .layer(GlobalConcurrencyLimitLayer::new(16))
         .layer(middleware::from_fn(guard))
         .with_state(App { pool, root })
 }
@@ -58,7 +59,7 @@ fn allowed(req: &Request) -> bool {
     if req.method() == Method::POST
         && matches!(
             req.uri().path(),
-            "/notes-api" | "/todos-api" | "/tickets-api"
+            "/chat-api" | "/notes-api" | "/todos-api" | "/tickets-api"
         )
     {
         return single("origin").is_some_and(|s| s == format!("http://{host}"));
@@ -114,6 +115,8 @@ async fn write(State(app): State<App>, req: Request) -> Result<Response> {
     }
     let limit = if path == "/todos-api" || path == "/tickets-api" {
         131072
+    } else if path == "/chat-api" {
+        262144
     } else if path == "/mcp" {
         // Allow the report text and one 4 MiB batch of Base64 images together.
         8 * 1024 * 1024
@@ -135,6 +138,14 @@ async fn write(State(app): State<App>, req: Request) -> Result<Response> {
         return Ok(empty(Status::BAD_REQUEST));
     }
     match path.as_str() {
+        "/chat-api" => {
+            let name = msg["name"].as_str().unwrap_or("").to_owned();
+            if !name.starts_with("chat_") {
+                return Err(Error::invalid("操作无效"));
+            }
+            let args = msg.get("args").cloned().unwrap_or_else(|| json!({}));
+            Ok(Json(rpc::board(&app, &name, args, false).await?).into_response())
+        }
         "/notes-api" => Ok(Json(rpc::invoke(&app, "notes-api", msg, false).await?).into_response()),
         "/tickets-api" => {
             Ok(Json(rpc::board(&app, "ticket_mark", msg, false).await?).into_response())
@@ -177,9 +188,12 @@ fn static_file(path: &str) -> Option<Response> {
     Some(match path {
         "/" | "/todos" => asset!("index.html", "text/html"),
         "/notes" => asset!("notes.html", "text/html"),
+        "/chat" => asset!("chat.html", "text/html"),
         "/receipt-icon.svg" => asset!("receipt-icon.svg", "image/svg+xml"),
         "/notes-icon.svg" => asset!("notes-icon.svg", "image/svg+xml"),
+        "/chat-icon.svg" => asset!("chat-icon.svg", "image/svg+xml"),
         "/notes.css" => asset!("notes.css", "text/css"),
+        "/chat.css" => asset!("chat.css", "text/css"),
         "/style.css" => asset!("style.css", "text/css"),
         "/app.js" => asset!("app.js", "text/javascript"),
         "/marks.js" => asset!("marks.js", "text/javascript"),
@@ -188,6 +202,7 @@ fn static_file(path: &str) -> Option<Response> {
         "/report.css" => asset!("report.css", "text/css"),
         "/todos.js" => asset!("todos.js", "text/javascript"),
         "/notes.js" => asset!("notes.js", "text/javascript"),
+        "/chat.js" => asset!("chat.js", "text/javascript"),
         _ => return None,
     })
 }
@@ -242,6 +257,34 @@ async fn read(
             .ok_or_else(|| Error::invalid("编号或版本无效"))
     };
     let data = match path {
+        "/api/chat/sessions" => {
+            if let Some(flag) = q.get("include_revoked") {
+                args["include_revoked"] = flag
+                    .parse::<bool>()
+                    .map_err(|_| Error::invalid("include_revoked 须为 true 或 false"))?
+                    .into();
+            }
+            chat::list_sessions(&app, &args).await?
+        }
+        "/api/chat/messages" => {
+            if let Some(lim) = q.get("limit") {
+                args["limit"] = json!(
+                    lim.parse::<u32>()
+                        .map_err(|_| Error::invalid("limit 无效"))?
+                );
+            }
+            if let Some(bid) = q.get("before_id") {
+                args["before_id"] = json!(
+                    bid.parse::<u32>()
+                        .map_err(|_| Error::invalid("before_id 无效"))?
+                );
+            }
+            chat::history(&app, &args).await?
+        }
+        "/chat/export" => {
+            let (mime, filename, bytes) = chat::export(&app, &args).await?;
+            return Ok(download(&filename, mime, Body::from(bytes)));
+        }
         "/api/report" => reports::read(&app, id("id")?, "view", json!({})).await?,
         "/api/archive" => rpc::invoke(&app, "archive", json!({}), false).await?,
         "/api/todos/archive" => {

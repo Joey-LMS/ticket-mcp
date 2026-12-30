@@ -308,7 +308,7 @@ fn listing(base: &Path, args: &Value) -> Result<Value> {
                 continue;
             }
         }
-        row["snippet"] = Value::String(body.chars().take(85).collect());
+        row["snippet"] = Value::String(render::snippet(body));
         rows.push(row);
     }
     let sort_key = if archived { "expires" } else { "updated" };
@@ -379,7 +379,17 @@ pub fn post(root: &Path, msg: &Value) -> Result<Value> {
         .ok_or_else(|| Error::invalid("无效操作"))?;
     let mut result = invoke(root, name, &msg["args"])?;
     if name == "note_get" {
-        result["html"] = Value::String(render::markdown(&result).html);
+        let rendered = render::markdown(&result);
+        let html = match open(root) {
+            Ok((_guard, base)) => match find(&base, &result) {
+                Ok(dir) => render::sized_html(&rendered.html, |name| {
+                    fs::read(asset(&dir, name).ok()?).ok()
+                }),
+                Err(_) => rendered.html,
+            },
+            Err(_) => rendered.html,
+        };
+        result["html"] = Value::String(html);
     }
     Ok(result)
 }

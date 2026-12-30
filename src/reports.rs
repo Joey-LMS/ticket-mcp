@@ -329,7 +329,12 @@ pub async fn read(app: &App, id: u32, name: &str, args: Value) -> Result<Value> 
             data["conclusion"] = s.clone();
         }
         if name == "view" {
-            data["html"] = rendered.html.into();
+            data["html"] = render::sized_html(&rendered.html, |file| {
+                notes::asset(&dir, file)
+                    .ok()
+                    .and_then(|path| fs::read(path).ok())
+            })
+            .into();
             return Ok(data);
         }
         let mut files = vec!["index.md".to_owned()];
