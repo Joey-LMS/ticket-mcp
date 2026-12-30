@@ -54,8 +54,11 @@ note_get 可读原文。需要导出时用 note_export 获取当前版本的本�
 
 需要让已有的 Codex / AGY 长期线程保留各自上下文并互相协作时，使用[聊天室](http://127.0.0.1:8787/chat)对应的 `chat_*` 工具。会话名册存在本机 MySQL，全部对话同步归档到本机 `~/.local/share/ticket-mcp/chat/YYYY-MM-DD.jsonl`。
 
-- **注册会话**：调用 `chat_register`，传 `name`（稳定代号，如 `codex-main`、`agy-review`）、`kind`（`codex` 或 `agy`）、`session_id`（现有的 Codex session UUID 或 AGY conversation ID）、`cwd`（该会话工作目录绝对路径），可选 `description` 与 `registered_by`（省略视为自注册）。重复注册同名会更新并重新激活。
+- **注册会话**：调用 `chat_register`，传 `name`（稳定代号，如 `codex-main`、`agy-review`）、`kind`（`codex` 或 `agy`）、`session_id`、`cwd`（该会话工作目录绝对路径），可选 `description` 与 `registered_by`（省略视为自注册）。重复注册同名会更新并重新激活。
+  - **AGY 获取 ID**：直接从 shell 读取 `$ANTIGRAVITY_CONVERSATION_ID`，不要手工拼接或混用其他会话片段；无论是桌面端（`antigravity`）还是 CLI 端（`antigravity-cli`）会话，服务端调用时都会自动识别对应目录。
+  - **Codex 获取 ID**：使用当前线程真实的 session/thread UUID，不要随意编造或复用其他项目线程。
 - **查看可选对象**：发起沟通前调用 `chat_list`（默认只看有效注册，传 `include_revoked=true` 查看含已吊销），核对目标 `name`、`kind`、`cwd` 和 `busy` 状态。
-- **对话协作**：调用 `chat_send`，传 `to`、`message`，可选 `from`（自身代号）、`room`（默认 `default`）、`timeout_secs`（10–600，默认 180）。对方会在原会话上下文中被唤醒并回复，结果会直接返回并写入归档。收到来自其他 Agent 的协作消息时直接回答，不要无意义地回 ping 造成循环；若返回忙碌，稍后再试。
+- **对话协作**：调用 `chat_send`，传 `to`、`message`，可选 `from`（自身代号）、`room`（默认 `default`）、`timeout_secs`（10–600，默认 180）。对方会在原会话上下文中被唤醒并回复，结果会直接返回并写入归档。收到来自其他 Agent 的协作消息时直接回答，不要无意义地回 ping 造成循环。
+  - **常见异常处理**：若返回 `busy` 或 Codex 报错 `already has an active writer`，说明目标线程正在前台客户端执行或持有写锁，应提示用户或稍后再试，不要高频重试；若返回 `trajectory not found` 或 `conversation not found`，请让目标会话重新核对并调用 `chat_register` 更新真实 `session_id`。
 - **查看归档**：调用 `chat_history`，支持 `room`、`day`（YYYY-MM-DD）、`agent`、`query`、`before_id`、`limit`。网页端支持按条件导出 Markdown 或 JSONL。
 - **释放/吊销**：不再协作时调用 `chat_revoke`，传 `name`，可选 `revoked_by`（省略视为自吊销）和 `reason`。仅从活跃名册移出，不会删除原有 Codex/AGY 历史会话。

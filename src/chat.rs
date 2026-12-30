@@ -441,6 +441,29 @@ fn agy_bin() -> String {
         .unwrap_or_else(|| "agy".to_owned())
 }
 
+fn agy_app_data_dir(session_id: &str) -> Option<String> {
+    if let Ok(explicit) = std::env::var("TICKET_AGY_APP_DATA_DIR") {
+        let trimmed = explicit.trim();
+        if !trimmed.is_empty() {
+            return Some(trimmed.to_owned());
+        }
+    }
+    let home = std::env::home_dir()?;
+    let gemini = home.join(".gemini");
+    let filename = format!("{session_id}.db");
+    if gemini.join("antigravity/conversations").join(&filename).is_file() {
+        return Some("antigravity".to_owned());
+    }
+    if gemini
+        .join("antigravity-cli/conversations")
+        .join(&filename)
+        .is_file()
+    {
+        return Some("antigravity-cli".to_owned());
+    }
+    None
+}
+
 async fn invoke_cli(
     kind: &str,
     session_id: &str,
@@ -510,8 +533,11 @@ async fn invoke_cli_with(
                 .stdin(Stdio::null())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped())
-                .kill_on_drop(true)
-                .args(["--conversation", session_id, "--output-format", "text", "--print"])
+                .kill_on_drop(true);
+            if let Some(app_data_dir) = agy_app_data_dir(session_id) {
+                cmd.arg(format!("--app_data_dir={app_data_dir}"));
+            }
+            cmd.args(["--conversation", session_id, "--output-format", "text", "--print"])
                 .arg(prompt);
             let output = tokio::time::timeout(timeout, cmd.output())
                 .await
